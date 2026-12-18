@@ -14,6 +14,7 @@ class AutoLock(
 ) {
     private var timer: Job? = null
     private var suspended = 0
+    private var pendingLock = false
 
     fun onUserInteraction() {
         timer?.cancel()
@@ -26,12 +27,23 @@ class AutoLock(
     }
 
     fun onAppBackground() {
-        if (suspended > 0) return
+        if (suspended > 0) {
+            pendingLock = true
+            return
+        }
         timer?.cancel()
         repo.lock()
     }
 
-    /** Runs [block] (SAF picker, BiometricPrompt) without locking on background; no inactivity timer meanwhile. */
+    /** Call on ON_START: returning to the app (e.g. from the SAF picker) cancels a lock deferred by [suspendFor]. */
+    fun onAppForeground() {
+        pendingLock = false
+    }
+
+    /**
+     * Runs [block] (SAF picker, BiometricPrompt) without locking on background; no inactivity timer meanwhile.
+     * A background event during [block] that is not followed by [onAppForeground] locks when [block] ends.
+     */
     fun suspendFor(block: suspend () -> Unit) {
         suspended++
         timer?.cancel()
@@ -40,7 +52,12 @@ class AutoLock(
                 block()
             } finally {
                 suspended--
-                onUserInteraction()
+                if (suspended == 0 && pendingLock) {
+                    pendingLock = false
+                    repo.lock()
+                } else {
+                    onUserInteraction()
+                }
             }
         }
     }

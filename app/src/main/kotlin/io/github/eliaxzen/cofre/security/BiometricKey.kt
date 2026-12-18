@@ -6,21 +6,33 @@ import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
+/** Key operations used by [BioVault]; the seam lets JVM tests run without the Keystore. */
+interface BioKeyOps {
+    fun createIfMissing()
+
+    fun encryptCipher(): Cipher
+
+    fun decryptCipher(iv: ByteArray): Cipher
+
+    fun delete()
+}
+
 /** AES-256-GCM Keystore key bound to strong biometrics (spec 6.2). */
 class BiometricKey(
     private val alias: String = "cofre_bio",
-) {
+) : BioKeyOps {
     private fun store() = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
-    private fun key(): SecretKey = store().getKey(alias, null) as SecretKey
+    private fun key(): SecretKey = store().getKey(alias, null) as? SecretKey ?: throw UnrecoverableKeyException("missing key")
 
-    fun createIfMissing() {
+    override fun createIfMissing() {
         if (store().containsAlias(alias)) return
         try {
             generate(strongBox = true)
@@ -48,13 +60,13 @@ class BiometricKey(
     }
 
     /** May throw KeyPermanentlyInvalidatedException; the caller handles it. */
-    fun encryptCipher(): Cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
+    override fun encryptCipher(): Cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
 
     /** May throw KeyPermanentlyInvalidatedException; the caller handles it. */
-    fun decryptCipher(iv: ByteArray): Cipher =
+    override fun decryptCipher(iv: ByteArray): Cipher =
         Cipher.getInstance(TRANSFORM).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
 
-    fun delete() {
+    override fun delete() {
         store().run { if (containsAlias(alias)) deleteEntry(alias) }
     }
 

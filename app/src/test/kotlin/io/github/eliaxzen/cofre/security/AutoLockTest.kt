@@ -69,7 +69,10 @@ class AutoLockTest {
         runTest {
             val repo = FakeRepo()
             val lock = make(repo)
-            lock.suspendFor { lock.onAppBackground() }
+            lock.suspendFor {
+                lock.onAppBackground()
+                lock.onAppForeground()
+            }
             runCurrent()
             assertEquals(0, repo.locks)
             lock.onAppBackground()
@@ -103,5 +106,35 @@ class AutoLockTest {
             advanceTimeBy(300)
             runCurrent()
             assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `background inside suspendFor locks when block ends`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            lock.onAppBackground()
+            assertEquals(0, repo.locks)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `foreground before block ends cancels deferred lock`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            lock.onAppBackground()
+            lock.onAppForeground()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(0, repo.locks)
         }
 }
