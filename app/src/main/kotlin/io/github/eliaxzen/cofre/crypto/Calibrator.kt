@@ -12,6 +12,7 @@ object Calibrator {
     ): KdfParams {
         val pw = ByteArray(16) { 0x61 }
         val salt = ByteArray(16)
+        kdf.derive(pw, salt, KdfParams(MEMORY_KIB, 1, 1)).fill(0) // untimed JIT warm-up
         val start = clock()
         kdf.derive(pw, salt, KdfParams(MEMORY_KIB, BASE_T, 1)).fill(0)
         val perT = (clock() - start) / BASE_T

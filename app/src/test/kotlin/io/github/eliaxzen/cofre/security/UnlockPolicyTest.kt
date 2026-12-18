@@ -13,5 +13,8 @@ class UnlockPolicyTest {
         assertTrue(UnlockPolicy.passwordRequired(4, 5, 0, 1))
         assertFalse(UnlockPolicy.passwordRequired(5, 5, 0, 71 * h))
         assertTrue(UnlockPolicy.passwordRequired(5, 5, 0, 72 * h))
+        assertTrue(UnlockPolicy.passwordRequired(5, 5, 10 * h, 5 * h))
+        assertTrue(UnlockPolicy.passwordRequired(5, 5, null, 5 * h))
+        assertTrue(UnlockPolicy.passwordRequired(null, 5, 0, 5 * h))
     }
 }

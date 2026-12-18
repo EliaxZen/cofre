@@ -33,7 +33,20 @@ class StrengthMeterTest {
     }
 
     @Test
+    fun `degenerate passphrases are rejected`() {
+        assertFalse(StrengthMeter.isAcceptableMaster("a a a a a a a"))
+        assertFalse(StrengthMeter.isAcceptableMaster("the the the the the the the"))
+    }
+
+    @Test
+    fun `dictionary years and repeats are not strong`() {
+        for (pw in listOf("Sunshine2024!!", "Password1!Password1!", "Flamengo@2025", "Senha@123456")) {
+            assertNotEquals(pw, Strength.STRONG, StrengthMeter.score(pw))
+        }
+    }
+
+    @Test
     fun `diceware counts 12_9 bits per word`() {
-        assertEquals(64.5, StrengthMeter.estimateBits("a b c d e"), 0.01)
+        assertEquals(64.5, StrengthMeter.estimateBits("abc def ghi jkl mno"), 0.01)
     }
 }

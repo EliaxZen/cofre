@@ -6,6 +6,7 @@ import org.junit.Test
 class BackoffTest {
     @Test
     fun `backoff schedule`() {
+        assertEquals(0L, Backoff.delayMs(-1))
         assertEquals(0L, Backoff.delayMs(0))
         assertEquals(0L, Backoff.delayMs(3))
         assertEquals(30_000L, Backoff.delayMs(4))

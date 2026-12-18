@@ -10,6 +10,7 @@ object UnlockPolicy {
         elapsedMs: Long,
     ): Boolean {
         if (lastPwBootCount == null || lastPwElapsedMs == null) return true
-        return lastPwBootCount != bootCount || elapsedMs - lastPwElapsedMs >= MAX_AGE_MS
+        // elapsedMs < last means a clock/record anomaly: fail closed.
+        return lastPwBootCount != bootCount || elapsedMs < lastPwElapsedMs || elapsedMs - lastPwElapsedMs >= MAX_AGE_MS
     }
 }

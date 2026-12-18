@@ -7,6 +7,22 @@ enum class Strength { VERY_WEAK, WEAK, GOOD, STRONG }
 object StrengthMeter {
     private val runs = listOf("abcdefghijklmnopqrstuvwxyz", "0123456789", "qwertyuiop", "asdfghjkl", "zxcvbnm")
     private const val DICEWARE_BITS = 12.9
+    private const val WORD_BITS = 10.0
+    private const val YEAR_BITS = 7.0
+    private val YEAR = Regex("(19|20)\\d\\d")
+
+    // Common passwords/base words (EN + pt-BR), matched after leet normalisation.
+    private val COMMON =
+        (
+            "password passwd senha senhas qwerty qwertyuiop asdfgh zxcvbn admin administrator root login welcome letmein " +
+                "sunshine iloveyou dragon monkey master shadow superman batman football soccer baseball basketball hockey " +
+                "princess starwars computer internet michael jennifer jordan hunter secret trustno1 freedom whatever " +
+                "cheese summer winter spring autumn flower ginger pepper cookie banana orange purple silver golden " +
+                "futebol flamengo corinthians palmeiras santos vasco gremio cruzeiro botafogo brasil brasileiro amor " +
+                "amorzinho gatinho gatinha cachorro princesa mulher familia deus jesus saudade felicidade bemvindo " +
+                "mudar123 abc123 123456 1234567 12345678 123456789 1234567890 654321 000000 111111 654321 estrela " +
+                "carlos fernando joao maria lucas gabriel pedro rafael felipe amigos brasil2 verao"
+        ).split(' ').distinct().filter { it.length >= 4 }
 
     private fun log2(x: Double) = ln(x) / ln(2.0)
 
@@ -32,12 +48,64 @@ object StrengthMeter {
         if (pw.any { c -> CharClass.entries.none { c in it.chars } }) alphabet += 32
         val perChar = log2(alphabet.toDouble())
         // A char that repeats or sequentially follows the previous one adds no entropy.
-        val free = pw.indices.count { i -> i == 0 || (pw[i] != pw[i - 1] && !adjacent(pw[i - 1], pw[i])) }
-        val bits = free * perChar
-        val words = pw.split(' ', '-')
-        val dice = if (words.size >= 5 && words.none { it.isEmpty() }) words.size * DICEWARE_BITS else 0.0
+        val cost = DoubleArray(pw.length) { i -> if (i == 0 || (pw[i] != pw[i - 1] && !adjacent(pw[i - 1], pw[i]))) perChar else 0.0 }
+        var extra = 0.0
+        val low = pw.toString().lowercase()
+        // A substring (3+) that already appeared earlier adds nothing the second time.
+        var i = 1
+        while (i < low.length) {
+            var best = 0
+            for (j in 0 until i) {
+                var l = 0
+                while (i + l < low.length && j + l < i && low[j + l] == low[i + l]) l++
+                if (l > best) best = l
+            }
+            if (best >= 3) {
+                for (k in i until i + best) cost[k] = 0.0
+                i += best
+            } else {
+                i++
+            }
+        }
+
+        fun cover(
+            from: Int,
+            to: Int,
+            bits: Double,
+        ) {
+            if ((from until to).any { cost[it] > 0 }) {
+                for (k in from until to) cost[k] = 0.0
+                extra += bits
+            }
+        }
+        YEAR.findAll(low).forEach { cover(it.range.first, it.range.last + 1, YEAR_BITS) }
+        for (norm in leetVariants(low)) {
+            for (w in COMMON) {
+                val at = norm.indexOf(w)
+                if (at >= 0) cover(at, at + w.length, WORD_BITS)
+            }
+        }
+        val bits = cost.sum() + extra
+        val words = pw.split(' ', '-').filter { it.length >= 3 }.toSet()
+        val dice = if (words.size >= 5) words.size * DICEWARE_BITS else 0.0
         return maxOf(bits, dice)
     }
+
+    private fun leetVariants(s: String): List<String> =
+        listOf('i', 'l').map { one ->
+            s
+                .map { c ->
+                    when (c) {
+                        '0' -> 'o'
+                        '1' -> one
+                        '3' -> 'e'
+                        '4', '@' -> 'a'
+                        '5', '$' -> 's'
+                        '7' -> 't'
+                        else -> c
+                    }
+                }.joinToString("")
+        }
 
     fun score(pw: CharSequence): Strength {
         val b = estimateBits(pw)
