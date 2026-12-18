@@ -1,0 +1,155 @@
+package io.github.eliaxzen.cofre.security
+
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import io.github.eliaxzen.cofre.crypto.wipe
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import javax.crypto.Cipher
+import kotlin.coroutines.resume
+
+/** bio.bin layout: [version:1][ivLen:1][iv][ciphertext+tag]. */
+object BioBlob {
+    private const val VERSION: Byte = 1
+
+    fun encode(
+        iv: ByteArray,
+        ct: ByteArray,
+    ): ByteArray = byteArrayOf(VERSION, iv.size.toByte()) + iv + ct
+
+    /** Returns (iv, ciphertext) or null if the blob is truncated, garbage or a different version. */
+    fun decode(blob: ByteArray): Pair<ByteArray, ByteArray>? {
+        if (blob.size < 2 || blob[0] != VERSION) return null
+        val ivLen = blob[1].toInt() and 0xFF
+        if (ivLen == 0 || blob.size <= 2 + ivLen) return null
+        return blob.copyOfRange(2, 2 + ivLen) to blob.copyOfRange(2 + ivLen, blob.size)
+    }
+}
+
+/** Biometric storage logic without UI: [auth] shows the prompt and returns the authorized cipher (null = cancelled). */
+internal class BioVault(
+    private val key: BioKeyOps,
+    private val dir: File,
+    private val auth: suspend (Cipher, String) -> Cipher?,
+) {
+    private val file get() = File(dir, "bio.bin")
+
+    /** Takes ownership of [vk]: it is wiped before returning. Any failure leaves biometrics fully disabled. */
+    suspend fun enable(vk: ByteArray): Boolean =
+        try {
+            key.createIfMissing()
+            val cipher = auth(key.encryptCipher(), "Ativar biometria")
+            if (cipher == null) {
+                disable()
+                false
+            } else {
+                writeAtomic(BioBlob.encode(cipher.iv, cipher.doFinal(vk)))
+                true
+            }
+        } catch (e: CancellationException) {
+            disable()
+            throw e
+        } catch (_: Exception) {
+            // Includes KeyPermanentlyInvalidated, no secure lock screen (IllegalState/Provider) and IO errors.
+            disable()
+            false
+        } finally {
+            vk.wipe()
+        }
+
+    /** Returns the vault key (caller wipes it) or null on cancel, failure or invalidation. */
+    suspend fun unlock(): ByteArray? {
+        if (!file.exists()) return null
+        return try {
+            val (iv, ct) = BioBlob.decode(file.readBytes()) ?: return disableAndNull()
+            val cipher = auth(key.decryptCipher(iv), "Desbloquear o Cofre") ?: return null
+            cipher.doFinal(ct)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            disableAndNull()
+        }
+    }
+
+    fun disable() {
+        runCatching { file.delete() }
+        runCatching { File(dir, "bio.bin.tmp").delete() }
+        runCatching { key.delete() }
+    }
+
+    private fun disableAndNull(): ByteArray? {
+        disable()
+        return null
+    }
+
+    @Throws(IOException::class)
+    private fun writeAtomic(bytes: ByteArray) {
+        val tmp = File(dir, "bio.bin.tmp")
+        tmp.writeBytes(bytes)
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+class BiometricUnlocker(
+    private val activity: FragmentActivity,
+    key: BiometricKey,
+    dir: File,
+) {
+    private val vault = BioVault(key, dir) { cipher, title -> prompt(cipher, title) }
+
+    fun isAvailable(): Boolean =
+        BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+
+    /** Takes ownership of [vk]: it is wiped before returning. */
+    suspend fun enable(vk: ByteArray): Boolean = vault.enable(vk)
+
+    /** Returns the vault key (caller wipes it) or null. */
+    suspend fun unlock(): ByteArray? = vault.unlock()
+
+    fun disable() = vault.disable()
+
+    private suspend fun prompt(
+        cipher: Cipher,
+        title: String,
+    ): Cipher? =
+        withContext(Dispatchers.Main.immediate) {
+            suspendCancellableCoroutine { cont ->
+                val bp =
+                    BiometricPrompt(
+                        activity,
+                        ContextCompat.getMainExecutor(activity),
+                        object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                if (cont.isActive) cont.resume(result.cryptoObject?.cipher)
+                            }
+
+                            override fun onAuthenticationError(
+                                errorCode: Int,
+                                errString: CharSequence,
+                            ) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        },
+                    )
+                val info =
+                    BiometricPrompt.PromptInfo
+                        .Builder()
+                        .setTitle(title)
+                        .setNegativeButtonText("Usar senha")
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                        .setConfirmationRequired(false)
+                        .build()
+                bp.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+                cont.invokeOnCancellation { bp.cancelAuthentication() }
+            }
+        }
+}
