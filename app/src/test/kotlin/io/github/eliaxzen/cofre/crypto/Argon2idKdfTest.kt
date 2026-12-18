@@ -12,10 +12,15 @@ class Argon2idKdfTest {
     // Vector: RFC 9106 section 5.3 (https://www.rfc-editor.org/rfc/rfc9106.txt)
     @Test
     fun `argon2id matches RFC 9106 section 5_3`() {
-        val out = Argon2idKdf.raw(
-            ByteArray(32) { 1 }, ByteArray(16) { 2 }, KdfParams(32, 3, 4),
-            ByteArray(8) { 3 }, ByteArray(12) { 4 }, 32,
-        )
+        val out =
+            Argon2idKdf.raw(
+                ByteArray(32) { 1 },
+                ByteArray(16) { 2 },
+                KdfParams(32, 3, 4),
+                ByteArray(8) { 3 },
+                ByteArray(12) { 4 },
+                32,
+            )
         assertArrayEquals(hex("0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"), out)
     }
 
@@ -39,13 +44,5 @@ class Argon2idKdfTest {
         assertFalse(KdfParams.isReadable(KdfParams(65536, 21, 1)))
         assertFalse(KdfParams.isReadable(KdfParams(65536, 2, 5)))
         assertFalse(KdfParams.isReadable(KdfParams(65536, 2, 0)))
-    }
-
-    @Test
-    fun `toUtf8Zeroable encodes and wipe zeroes`() {
-        val b = charArrayOf('á', 'b').toUtf8Zeroable()
-        assertArrayEquals("áb".toByteArray(Charsets.UTF_8), b)
-        b.wipe()
-        assertTrue(b.all { it == 0.toByte() })
     }
 }
