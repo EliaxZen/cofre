@@ -9,3 +9,6 @@ local.properties
 .kotlin/
 captures/
 .cxx/
+*.pfx
+*.p12
+keystore.properties

@@ -5,10 +5,15 @@ plugins {
 }
 
 val appVersion = rootProject.file("version.txt").readText().trim()
-val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
+val versionParts =
+    Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(appVersion)?.groupValues
+        ?: throw GradleException("version.txt must be MAJOR.MINOR.PATCH, got '$appVersion'")
+val (vMajor, vMinor, vPatch) = versionParts.drop(1).map { it.toInt() }
+
+fun cofreEnv(name: String): String? = System.getenv(name)?.takeUnless { it.isBlank() }
 
 // Release signing comes from CI env vars; absent means an unsigned release.
-val keystorePath: String? = System.getenv("COFRE_KEYSTORE_PATH")
+val keystorePath: String? = cofreEnv("COFRE_KEYSTORE_PATH")
 
 android {
     namespace = "io.github.eliaxzen.cofre"
@@ -29,9 +34,9 @@ android {
         if (keystorePath != null) {
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("COFRE_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("COFRE_KEY_ALIAS")
-                keyPassword = System.getenv("COFRE_KEY_PASSWORD")
+                storePassword = cofreEnv("COFRE_KEYSTORE_PASSWORD")
+                keyAlias = cofreEnv("COFRE_KEY_ALIAS")
+                keyPassword = cofreEnv("COFRE_KEY_PASSWORD")
             }
         }
     }
@@ -71,6 +76,9 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.bouncycastle)
     implementation(libs.haze)
+    implementation(libs.haze.blur)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
     implementation(libs.profileinstaller)
 
     testImplementation(libs.junit)
