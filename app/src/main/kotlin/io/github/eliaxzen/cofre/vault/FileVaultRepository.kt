@@ -37,13 +37,62 @@ class FileVaultRepository(
     private val mutableKeyChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val vaultKeyChanged: SharedFlow<Unit> = mutableKeyChanged
 
-    private val mutex = Mutex()
+    private val mutex = Mutex() // serializes every suspend operation; lock() never takes it
     private val keyLock = Any()
     private var vk: ByteArray? = null
     private var header: VaultHeader? = null
-    private var lockGen = 0 // guarded by keyLock; lock() bumps it so in-flight unlocks cannot install a key
+    private var lockGen = 0 // guarded by keyLock; lock() bumps it so in-flight operations cannot commit
+
+    /** Key copy + header taken under keyLock; caller wipes [vk]. */
+    private class Snap(
+        val gen: Int,
+        val vk: ByteArray,
+        val header: VaultHeader,
+    )
 
     private fun currentGen(): Int = synchronized(keyLock) { lockGen }
+
+    private fun snapshot(): Snap? =
+        synchronized(keyLock) {
+            val k = vk
+            val h = header
+            if (k == null || h == null) null else Snap(lockGen, k.copyOf(), h)
+        }
+
+    /** Takes ownership of [newVk]; wipes it and returns false if lock() ran since [gen]. */
+    private fun commit(
+        gen: Int,
+        newVk: ByteArray,
+        h: VaultHeader,
+        items: List<VaultItem>,
+    ): Boolean {
+        synchronized(keyLock) {
+            if (lockGen != gen) {
+                newVk.wipe()
+                return false
+            }
+            vk?.wipe()
+            vk = newVk
+            header = h
+            mutableState.value = VaultState.Unlocked(items)
+        }
+        return true
+    }
+
+    private fun commitItems(
+        gen: Int,
+        items: List<VaultItem>,
+    ): Boolean =
+        synchronized(keyLock) {
+            if (lockGen != gen) return false
+            mutableState.value = VaultState.Unlocked(items)
+            true
+        }
+
+    /** A file exists but nothing was committed (lock won the race): make sure the state is Locked. */
+    private fun settleLocked() {
+        synchronized(keyLock) { if (store.exists()) mutableState.value = VaultState.Locked }
+    }
 
     override suspend fun create(password: CharArray) {
         try {
@@ -51,13 +100,14 @@ class FileVaultRepository(
             mutex.withLock {
                 withContext(io) {
                     check(!store.exists()) { "Vault already exists" }
+                    val gen = currentGen()
                     val pw = password.toUtf8Zeroable()
                     val newVk = ByteArray(32).also(rng::nextBytes)
                     try {
                         val h = VaultCodec.newHeader(pw, newVk, Calibrator.calibrate(kdf), kdf, rng)
                         store.write(VaultCodec.encrypt(h, newVk, ItemsJson.encode(emptyList()), rng))
                         markPasswordUnlock()
-                        install(newVk.copyOf(), h, emptyList())
+                        if (!commit(gen, newVk.copyOf(), h, emptyList())) settleLocked()
                     } finally {
                         pw.wipe()
                         newVk.wipe()
@@ -85,6 +135,8 @@ class FileVaultRepository(
                         UnlockResult.Ok
                     } catch (_: WrongPasswordOrCorruptException) {
                         UnlockResult.Wrong(recordFailure())
+                    } catch (_: InvalidVaultException) {
+                        UnlockResult.Wrong(0) // damaged file: not a password guess, so not counted
                     } finally {
                         pw.wipe()
                     }
@@ -102,7 +154,8 @@ class FileVaultRepository(
         if (delay == 0L) return 0L
         val elapsed = clock.elapsedMs()
         val last = s.lastFailureElapsedMs
-        if (last == null || clock.bootCount() < 0 || s.lastFailureBootCount != clock.bootCount() || elapsed < last) {
+        // An unknown boot count (-1) compares equal to itself, so the anchor is kept and the wait still ends.
+        if (last == null || s.lastFailureBootCount != clock.bootCount() || elapsed < last) {
             sec.update { it.copy(lastFailureElapsedMs = elapsed, lastFailureBootCount = clock.bootCount()) }
             return delay
         }
@@ -138,37 +191,27 @@ class FileVaultRepository(
         gen: Int,
     ): Boolean {
         try {
-            return install(o.vk, o.header, ItemsJson.decode(o.plaintext), gen)
+            return commit(gen, o.vk, o.header, ItemsJson.decode(o.plaintext))
+        } catch (e: Exception) {
+            o.vk.wipe()
+            throw e
         } finally {
             o.plaintext.wipe()
         }
-    }
-
-    /** Takes ownership of [newVk]; wipes it and returns false if lock() ran since [gen]. */
-    private fun install(
-        newVk: ByteArray,
-        h: VaultHeader,
-        items: List<VaultItem>,
-        gen: Int = currentGen(),
-    ): Boolean {
-        synchronized(keyLock) {
-            if (lockGen != gen) {
-                newVk.wipe()
-                return false
-            }
-            vk?.wipe()
-            vk = newVk
-            header = h
-            mutableState.value = VaultState.Unlocked(items)
-        }
-        return true
     }
 
     override suspend fun unlockWithKey(vk: ByteArray) {
         mutex.withLock {
             withContext(io) {
                 val gen = currentGen()
-                val o = VaultCodec.openWithKey(store.read(), vk.copyOf())
+                val copy = vk.copyOf()
+                val o =
+                    try {
+                        VaultCodec.openWithKey(store.read(), copy)
+                    } catch (e: Exception) {
+                        copy.wipe()
+                        throw e
+                    }
                 finishUnlock(o, gen)
             }
         }
@@ -186,31 +229,48 @@ class FileVaultRepository(
         }
     }
 
-    private fun unlockedItems(): List<VaultItem> = (mutableState.value as? VaultState.Unlocked)?.items ?: error("Vault locked")
-
-    private fun persist(items: List<VaultItem>) {
-        val (k, h) = synchronized(keyLock) { (vk ?: error("Vault locked")) to (header ?: error("Vault locked")) }
+    /** Encrypts with a key copy, writes, then publishes [items] only if still the same unlocked session. */
+    private fun persist(
+        items: List<VaultItem>,
+        snap: Snap,
+    ) {
         val pt = ItemsJson.encode(items)
         try {
-            store.write(VaultCodec.encrypt(h, k, pt, rng))
+            store.write(VaultCodec.encrypt(snap.header, snap.vk, pt, rng))
         } finally {
             pt.wipe()
+            snap.vk.wipe()
         }
-        mutableState.value = VaultState.Unlocked(items)
+        commitItems(snap.gen, items)
+    }
+
+    private fun unlockedOrNull(): Pair<Snap, List<VaultItem>>? {
+        val snap = snapshot() ?: return null
+        val items = (mutableState.value as? VaultState.Unlocked)?.items
+        if (items == null) {
+            snap.vk.wipe()
+            return null
+        }
+        return snap to items
     }
 
     override suspend fun upsert(item: VaultItem) {
         mutex.withLock {
             withContext(io) {
-                val cur = unlockedItems()
+                val (snap, cur) = unlockedOrNull() ?: error("Vault locked")
                 val i = cur.indexOfFirst { it.id == item.id }
-                persist(if (i < 0) cur + item else cur.toMutableList().also { it[i] = item })
+                persist(if (i < 0) cur + item else cur.toMutableList().also { it[i] = item }, snap)
             }
         }
     }
 
     override suspend fun delete(id: String) {
-        mutex.withLock { withContext(io) { persist(unlockedItems().filterNot { it.id == id }) } }
+        mutex.withLock {
+            withContext(io) {
+                val (snap, cur) = unlockedOrNull() ?: error("Vault locked")
+                persist(cur.filterNot { it.id == id }, snap)
+            }
+        }
     }
 
     override suspend fun changePassword(
@@ -221,12 +281,12 @@ class FileVaultRepository(
             if (!StrengthMeter.isAcceptableMaster(CharBuffer.wrap(new))) return false
             return mutex.withLock {
                 withContext(io) {
-                    val items = (mutableState.value as? VaultState.Unlocked)?.items ?: return@withContext false
-                    if (remainingWaitMs() > 0) return@withContext false
+                    val (snap, items) = unlockedOrNull() ?: return@withContext false
                     val oldPw = old.toUtf8Zeroable()
                     val newPw = new.toUtf8Zeroable()
                     val newVk = ByteArray(32).also(rng::nextBytes)
                     try {
+                        if (remainingWaitMs() > 0) return@withContext false
                         try {
                             VaultCodec.openWithPassword(store.read(), oldPw, kdf).also {
                                 it.vk.wipe()
@@ -236,8 +296,7 @@ class FileVaultRepository(
                             recordFailure()
                             return@withContext false
                         }
-                        val params = synchronized(keyLock) { header!!.params }
-                        val h = VaultCodec.newHeader(newPw, newVk, params, kdf, rng)
+                        val h = VaultCodec.newHeader(newPw, newVk, snap.header.params, kdf, rng)
                         val pt = ItemsJson.encode(items)
                         try {
                             store.write(VaultCodec.encrypt(h, newVk, pt, rng))
@@ -245,10 +304,11 @@ class FileVaultRepository(
                             pt.wipe()
                         }
                         markPasswordUnlock()
-                        install(newVk.copyOf(), h, items)
+                        if (!commit(snap.gen, newVk.copyOf(), h, items)) settleLocked()
                         mutableKeyChanged.tryEmit(Unit)
                         true
                     } finally {
+                        snap.vk.wipe()
                         oldPw.wipe()
                         newPw.wipe()
                         newVk.wipe()
@@ -278,6 +338,7 @@ class FileVaultRepository(
         try {
             return mutex.withLock {
                 withContext(io) {
+                    val gen = currentGen()
                     val pw = password.toUtf8Zeroable()
                     try {
                         val o = VaultCodec.openWithPassword(bytes, pw, kdf)
@@ -291,8 +352,8 @@ class FileVaultRepository(
                                 o.plaintext.wipe()
                             }
                         store.write(bytes)
-                        install(o.vk, o.header, items)
                         markPasswordUnlock()
+                        if (!commit(gen, o.vk, o.header, items)) settleLocked()
                         mutableKeyChanged.tryEmit(Unit)
                         ImportResult.Ok
                     } catch (_: WrongPasswordOrCorruptException) {

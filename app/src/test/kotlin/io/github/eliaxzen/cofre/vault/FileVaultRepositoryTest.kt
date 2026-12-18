@@ -4,6 +4,7 @@ import io.github.eliaxzen.cofre.crypto.Kdf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -48,6 +49,19 @@ class FileVaultRepositoryTest {
         override fun nowMs() = 0L
     }
 
+    @Volatile private var rngGate: java.util.concurrent.CountDownLatch? = null
+    private val rngEntered = java.util.concurrent.CountDownLatch(1)
+    private val rng =
+        object : SecureRandom() {
+            override fun nextBytes(bytes: ByteArray) {
+                rngGate?.let {
+                    rngEntered.countDown()
+                    it.await()
+                }
+                super.nextBytes(bytes)
+            }
+        }
+
     private val clock = FakeClock()
     private val strong = "correct-horse-battery-staple-orbit"
     private val strong2 = "violet-anchor-lantern-quartz-meadow"
@@ -58,7 +72,7 @@ class FileVaultRepositoryTest {
             SecurityStateStore(dir),
             fakeKdf,
             clock,
-            SecureRandom(),
+            rng,
             kotlinx.coroutines.Dispatchers.Unconfined,
         )
 
@@ -292,4 +306,102 @@ class FileVaultRepositoryTest {
             assertNull(s.lastPwBootCount)
             assertTrue(clock.passwordRequired(s))
         }
+
+    private fun TestScope.inBackground(block: suspend () -> Unit) = async(kotlinx.coroutines.Dispatchers.Default) { block() }
+
+    @Test
+    fun `lock during upsert leaves Locked and file readable`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            val release = java.util.concurrent.CountDownLatch(1)
+            rngGate = release
+            val op = inBackground { r.upsert(item("1")) }
+            assertTrue(rngEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            r.lock()
+            release.countDown()
+            op.await()
+            assertEquals(VaultState.Locked, r.state.value)
+            assertNull(r.currentVaultKeyCopy())
+            assertEquals(UnlockResult.Ok, r.unlock(strong.toCharArray()))
+            assertEquals(listOf("1"), (r.state.value as VaultState.Unlocked).items.map { it.id })
+        }
+
+    @Test
+    fun `lock during changePassword keeps vault locked and new password opens consistently`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.upsert(item("1"))
+            val release = java.util.concurrent.CountDownLatch(1)
+            gate = release
+            val op = inBackground { assertTrue(r.changePassword(strong.toCharArray(), strong2.toCharArray())) }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            r.lock()
+            release.countDown()
+            op.await()
+            assertEquals(VaultState.Locked, r.state.value)
+            assertNull(r.currentVaultKeyCopy())
+            assertEquals(UnlockResult.Ok, r.unlock(strong2.toCharArray()))
+            assertEquals(1, (r.state.value as VaultState.Unlocked).items.size)
+        }
+
+    @Test
+    fun `lock during import keeps Locked`() =
+        runTest {
+            val src = repo(tmp.newFolder())
+            src.create(strong.toCharArray())
+            src.upsert(item("1"))
+            val backup = ByteArrayOutputStream().also { src.exportTo(it) }.toByteArray()
+            val r = repo(tmp.newFolder())
+            val release = java.util.concurrent.CountDownLatch(1)
+            gate = release
+            val op = inBackground { assertEquals(ImportResult.Ok, r.import(backup, strong.toCharArray())) }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            r.lock()
+            release.countDown()
+            op.await()
+            assertEquals(VaultState.Locked, r.state.value)
+            assertNull(r.currentVaultKeyCopy())
+            assertEquals(UnlockResult.Ok, r.unlock(strong.toCharArray()))
+        }
+
+    @Test
+    fun `concurrent upserts are serialized`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            List(20) { n -> inBackground { r.upsert(item("$n")) } }.forEach { it.await() }
+            r.lock()
+            r.unlock(strong.toCharArray())
+            assertEquals(
+                20,
+                (r.state.value as VaultState.Unlocked)
+                    .items
+                    .map { it.id }
+                    .toSet()
+                    .size,
+            )
+        }
+
+    @Test
+    fun `unknown boot count does not lock out forever`() =
+        runTest {
+            clock.boot = -1
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.lock()
+            repeat(4) { r.unlock("nope".toCharArray()) }
+            assertEquals(UnlockResult.Wait(30_000), r.unlock(strong.toCharArray()))
+            assertEquals(UnlockResult.Wait(30_000), r.unlock(strong.toCharArray()))
+            clock.elapsed += 30_000
+            assertEquals(UnlockResult.Ok, r.unlock(strong.toCharArray()))
+        }
+
+    @Test
+    fun `VaultItem toString hides secrets`() {
+        val s = item().copy(password = "hunter2secret", notes = "private-note").toString()
+        assertFalse(s.contains("hunter2secret"))
+        assertFalse(s.contains("private-note"))
+    }
 }

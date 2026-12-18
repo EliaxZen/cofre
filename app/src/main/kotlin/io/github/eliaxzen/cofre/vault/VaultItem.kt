@@ -13,4 +13,6 @@ data class VaultItem(
     val favorite: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
-)
+) {
+    override fun toString() = "VaultItem(id=$id, category=$category, password=***, notes=***)"
+}
