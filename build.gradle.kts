@@ -3,3 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ktlint) apply false
 }
+
+// Supply-chain control: pin every resolved dependency (see gradle/verification-metadata.xml for checksums).
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}
