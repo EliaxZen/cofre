@@ -14,8 +14,6 @@ jobs:
   analyze:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # shortcut: CodeQL 2.27.7 rejects Kotlin 2.5.0 ("too recent"); not blocking until CodeQL supports it, then remove this line.
-    continue-on-error: true
     permissions:
       contents: read
       security-events: write
