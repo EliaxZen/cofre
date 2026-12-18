@@ -23,9 +23,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreMotion
+import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 
 /** List row. Pass a shared-element modifier through [modifier]. No card: hierarchy comes from type and space. */
 @Composable
@@ -78,3 +80,13 @@ fun ItemRow(
         }
     }
 }
+
+@Preview(backgroundColor = 0xFF000000, showBackground = true)
+@Composable
+private fun ItemRowPreview() =
+    CofreTheme {
+        Column {
+            ItemRow("GitHub", "eliax@example.com", favorite = true, onClick = {})
+            ItemRow("Banco", "", favorite = false, onClick = {})
+        }
+    }

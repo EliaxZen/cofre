@@ -21,8 +21,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.eliaxzen.cofre.ui.theme.CofreMotion
+import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 
 @Composable
 fun PrimaryButton(
@@ -54,3 +56,7 @@ fun PrimaryButton(
         Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
     }
 }
+
+@Preview(backgroundColor = 0xFF000000, showBackground = true)
+@Composable
+private fun PrimaryButtonPreview() = CofreTheme { PrimaryButton("Desbloquear", {}, Modifier.padding(16.dp)) }

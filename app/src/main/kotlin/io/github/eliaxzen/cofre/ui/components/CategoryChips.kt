@@ -21,8 +21,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
+import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 
 /** Single-select filter. `selected == null` means "all". Tapping the selected chip clears it. */
 @Composable
@@ -65,3 +67,10 @@ fun CategoryChips(
         }
     }
 }
+
+@Preview(backgroundColor = 0xFF000000, showBackground = true)
+@Composable
+private fun CategoryChipsPreview() =
+    CofreTheme {
+        CategoryChips(listOf("Login", "Cart�o", "Nota"), selected = "Login", onSelect = {})
+    }

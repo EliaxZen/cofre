@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,8 +35,10 @@ import androidx.compose.ui.platform.PlatformTextInputSession
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
+import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 
 /**
  * Text field with floating label. `secret` fields are masked, keep the reveal toggle in plain
@@ -124,3 +127,18 @@ private class NoLearningRequest(
             outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
 }
+
+@Preview(backgroundColor = 0xFF000000, showBackground = true)
+@Composable
+private fun CofreTextFieldPreview() =
+    CofreTheme {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement =
+                androidx.compose.foundation.layout.Arrangement
+                    .spacedBy(12.dp),
+        ) {
+            CofreTextField("usuario", {}, "Usu�rio", secret = false)
+            CofreTextField("segredo", {}, "Senha", secret = true)
+        }
+    }
