@@ -1,0 +1,140 @@
+package io.github.eliaxzen.cofre.security
+
+import io.github.eliaxzen.cofre.vault.ImportResult
+import io.github.eliaxzen.cofre.vault.UnlockResult
+import io.github.eliaxzen.cofre.vault.VaultItem
+import io.github.eliaxzen.cofre.vault.VaultRepository
+import io.github.eliaxzen.cofre.vault.VaultState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.OutputStream
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutoLockTest {
+    private class FakeRepo : VaultRepository {
+        var locks = 0
+        override val state: StateFlow<VaultState> = MutableStateFlow(VaultState.Locked)
+        override val vaultKeyChanged: SharedFlow<Unit> = MutableSharedFlow()
+
+        override suspend fun create(password: CharArray) = Unit
+
+        override suspend fun unlock(password: CharArray): UnlockResult = UnlockResult.Ok
+
+        override suspend fun unlockWithKey(vk: ByteArray) = Unit
+
+        override fun currentVaultKeyCopy(): ByteArray? = null
+
+        override fun lock() {
+            locks++
+        }
+
+        override suspend fun upsert(item: VaultItem) = Unit
+
+        override suspend fun delete(id: String) = Unit
+
+        override suspend fun changePassword(
+            old: CharArray,
+            new: CharArray,
+        ) = true
+
+        override suspend fun exportTo(out: OutputStream) = Unit
+
+        override suspend fun import(
+            bytes: ByteArray,
+            password: CharArray,
+        ): ImportResult = ImportResult.Ok
+    }
+
+    private fun TestScope.make(repo: FakeRepo) = AutoLock(repo, { 1_000L }, this)
+
+    @Test
+    fun `background locks`() =
+        runTest {
+            val repo = FakeRepo()
+            make(repo).onAppBackground()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `background inside suspendFor does not lock`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            lock.suspendFor {
+                lock.onAppBackground()
+                lock.onAppForeground()
+            }
+            runCurrent()
+            assertEquals(0, repo.locks)
+            lock.onAppBackground()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `inactivity timeout locks`() =
+        runTest {
+            val repo = FakeRepo()
+            make(repo).onUserInteraction()
+            advanceTimeBy(999)
+            runCurrent()
+            assertEquals(0, repo.locks)
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `interaction resets timer`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            lock.onUserInteraction()
+            advanceTimeBy(800)
+            lock.onUserInteraction()
+            advanceTimeBy(800)
+            runCurrent()
+            assertEquals(0, repo.locks)
+            advanceTimeBy(300)
+            runCurrent()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `background inside suspendFor locks when block ends`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            lock.onAppBackground()
+            assertEquals(0, repo.locks)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `foreground before block ends cancels deferred lock`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            lock.onAppBackground()
+            lock.onAppForeground()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(0, repo.locks)
+        }
+}
