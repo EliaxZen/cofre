@@ -23,12 +23,23 @@ object AesGcm {
         aad: ByteArray,
         rng: SecureRandom,
     ): Sealed {
-        require(key.size == KEY_LEN) { "Invalid key size" }
         val nonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
+        return Sealed(nonce, sealWithNonce(key, nonce, plaintext, aad))
+    }
+
+    /** Caller owns nonce uniqueness. Returns ciphertext + tag. */
+    fun sealWithNonce(
+        key: ByteArray,
+        nonce: ByteArray,
+        plaintext: ByteArray,
+        aad: ByteArray,
+    ): ByteArray {
+        require(key.size == KEY_LEN) { "Invalid key size" }
+        require(nonce.size == NONCE_LEN) { "Invalid nonce size" }
         val c = Cipher.getInstance(TRANSFORM)
         c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
         c.updateAAD(aad)
-        return Sealed(nonce, c.doFinal(plaintext))
+        return c.doFinal(plaintext)
     }
 
     /** Throws [javax.crypto.AEADBadTagException] on wrong key, tampering or AAD mismatch. */

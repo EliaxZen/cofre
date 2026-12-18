@@ -101,4 +101,23 @@ class AesGcmTest {
             AesGcm.open(key, ByteArray(16), s.ciphertext, aad)
         }
     }
+
+    @Test
+    fun `sealWithNonce matches seal output for same nonce`() {
+        val fixed =
+            object : SecureRandom() {
+                override fun nextBytes(bytes: ByteArray) {
+                    nonce.copyInto(bytes)
+                }
+            }
+        val s = AesGcm.seal(key, pt, aad, fixed)
+        assertArrayEquals(s.ciphertext, AesGcm.sealWithNonce(key, nonce, pt, aad))
+    }
+
+    @Test
+    fun `sealWithNonce rejects 16 byte nonce`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AesGcm.sealWithNonce(key, ByteArray(16), pt, aad)
+        }
+    }
 }
