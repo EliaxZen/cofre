@@ -62,6 +62,9 @@ fun LockScreen(
     var pw by remember { mutableStateOf(CharArray(0)) } // never saveable, wiped on every change and on dispose
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var damaged by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var bioBusy by remember { mutableStateOf(false) }
     var waitEnd by remember { mutableLongStateOf(backoffEnd(graph)) }
     var remainingMs by remember { mutableLongStateOf(0L) }
     val bioReady =
@@ -81,19 +84,26 @@ fun LockScreen(
         }
     }
 
-    fun unlockWithBiometrics() =
+    fun unlockWithBiometrics() {
+        if (bioBusy) return
+        bioBusy = true
         graph.autoLock.suspendFor {
-            val vk = unlocker.unlock() ?: return@suspendFor
             try {
-                graph.repo.unlockWithKey(vk)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // stale or rejected key: stay locked, the password field is still there
+                val vk = unlocker.unlock() ?: return@suspendFor
+                try {
+                    graph.repo.unlockWithKey(vk)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // stale or rejected key: stay locked, the password field is still there
+                } finally {
+                    vk.wipe()
+                }
             } finally {
-                vk.wipe()
+                bioBusy = false
             }
         }
+    }
 
     LaunchedEffect(Unit) { if (bioReady) unlockWithBiometrics() }
 
@@ -103,11 +113,17 @@ fun LockScreen(
         pw = CharArray(0)
         busy = true
         error = false
+        damaged = false
+        failed = false
         val failuresBefore = graph.security.read().failures
         scope.launch {
             try {
                 when (val r = graph.repo.unlock(attempt)) {
                     UnlockResult.Ok -> Unit
+                    UnlockResult.Damaged -> {
+                        damaged = true
+                        Haptics.reject(view)
+                    }
                     is UnlockResult.Wait -> waitEnd = graph.clocks.elapsedMs() + r.retryInMs
                     is UnlockResult.Wrong -> {
                         // Wrong(0) is also what a lost lock() race returns; only a counted failure is a wrong password.
@@ -118,6 +134,11 @@ fun LockScreen(
                         if (r.retryInMs > 0) waitEnd = graph.clocks.elapsedMs() + r.retryInMs
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true // generic on purpose: exception text could carry sensitive data
+                Haptics.reject(view)
             } finally {
                 busy = false
             }
@@ -155,6 +176,13 @@ fun LockScreen(
         when {
             remainingMs > 0 ->
                 Text("Muitas tentativas. Aguarde ${(remainingMs + 999) / 1000} s.", color = CofreColors.Danger)
+            damaged ->
+                Text(
+                    "O arquivo do cofre está danificado ou não é um cofre válido. " +
+                        "Se você tem um backup, apague os dados do app e use Importar backup.",
+                    color = CofreColors.Danger,
+                )
+            failed -> Text("Não foi possível desbloquear. Tente de novo.", color = CofreColors.Danger)
             error -> Text(WRONG_PASSWORD_MESSAGE, color = CofreColors.Danger)
         }
         PrimaryButton(

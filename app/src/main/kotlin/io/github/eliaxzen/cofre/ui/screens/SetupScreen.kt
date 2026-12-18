@@ -101,7 +101,10 @@ fun SetupScreen(graph: AppGraph) {
     val pending = remember { arrayOfNulls<CompletableDeferred<Uri?>>(1) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pending[0]?.complete(it) }
 
+    DisposableEffect(Unit) { onDispose { pending[0]?.complete(null) } } // never leave suspendFor waiting
+
     fun pickBackup() {
+        if (pending[0]?.isActive == true) return
         val result = CompletableDeferred<Uri?>()
         pending[0] = result
         error = null

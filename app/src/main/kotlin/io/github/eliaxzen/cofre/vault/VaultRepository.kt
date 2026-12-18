@@ -21,6 +21,9 @@ sealed interface UnlockResult {
         val retryInMs: Long,
     ) : UnlockResult
 
+    /** The file is unreadable or not a vault (not a password guess, not counted). */
+    object Damaged : UnlockResult
+
     data class Wait(
         val retryInMs: Long,
     ) : UnlockResult

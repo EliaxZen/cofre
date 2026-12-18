@@ -7,6 +7,7 @@ import io.github.eliaxzen.cofre.security.BiometricKey
 import io.github.eliaxzen.cofre.security.ClipboardGuard
 import io.github.eliaxzen.cofre.vault.Clocks
 import io.github.eliaxzen.cofre.vault.FileVaultRepository
+import io.github.eliaxzen.cofre.vault.SecurityState
 import io.github.eliaxzen.cofre.vault.SecurityStateStore
 import io.github.eliaxzen.cofre.vault.SystemClocks
 import io.github.eliaxzen.cofre.vault.VaultRepository
@@ -14,6 +15,7 @@ import io.github.eliaxzen.cofre.vault.VaultStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.security.SecureRandom
 
@@ -31,5 +33,19 @@ class AppGraph(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val clipboard = ClipboardGuard(app, scope)
     val biometricKey = BiometricKey()
-    val autoLock = AutoLock(repo, { security.read().autoLockMs }, scope)
+
+    /** In-memory copy: onUserInteraction runs per touch on the main thread, so it must not read the file. */
+    @Volatile
+    private var autoLockMs = SecurityState().autoLockMs
+    val autoLock = AutoLock(repo, { autoLockMs }, scope)
+
+    init {
+        scope.launch(Dispatchers.IO) { autoLockMs = security.read().autoLockMs }
+    }
+
+    /** Task 10 settings call this instead of writing autoLockMs to the store directly. */
+    fun setAutoLockMs(ms: Long) {
+        autoLockMs = ms
+        scope.launch(Dispatchers.IO) { security.update { it.copy(autoLockMs = ms) } }
+    }
 }
