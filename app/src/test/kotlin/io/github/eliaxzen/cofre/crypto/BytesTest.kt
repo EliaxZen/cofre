@@ -7,8 +7,8 @@ import org.junit.Test
 class BytesTest {
     @Test
     fun `toUtf8Zeroable encodes and wipe zeroes`() {
-        val b = charArrayOf('á', 'b').toUtf8Zeroable()
-        assertArrayEquals("áb".toByteArray(Charsets.UTF_8), b)
+        val b = charArrayOf('\u00e1', 'b').toUtf8Zeroable()
+        assertArrayEquals(byteArrayOf(0xC3.toByte(), 0xA1.toByte(), 0x62), b)
         b.wipe()
         assertTrue(b.all { it == 0.toByte() })
     }
