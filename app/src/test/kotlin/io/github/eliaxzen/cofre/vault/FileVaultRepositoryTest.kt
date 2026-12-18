@@ -2,6 +2,7 @@ package io.github.eliaxzen.cofre.vault
 
 import io.github.eliaxzen.cofre.crypto.Kdf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -23,9 +24,16 @@ class FileVaultRepositoryTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private val calls = AtomicInteger()
+
+    @Volatile private var gate: java.util.concurrent.CountDownLatch? = null
+    private val entered = java.util.concurrent.CountDownLatch(1)
     private val fakeKdf =
         Kdf { pw, salt, _ ->
             calls.incrementAndGet()
+            gate?.let {
+                entered.countDown()
+                it.await()
+            }
             MessageDigest.getInstance("SHA-256").digest(pw + salt)
         }
 
@@ -225,5 +233,63 @@ class FileVaultRepositoryTest {
             r.lock()
             r.unlockWithKey(k)
             assertTrue(r.state.value is VaultState.Unlocked)
+        }
+
+    @Test
+    fun `lock during unlock keeps vault locked`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.lock()
+            val release = java.util.concurrent.CountDownLatch(1)
+            gate = release
+            val unlocking = async(kotlinx.coroutines.Dispatchers.Default) { r.unlock(strong.toCharArray()) }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            r.lock()
+            release.countDown()
+            unlocking.await()
+            assertEquals(VaultState.Locked, r.state.value)
+            assertNull(r.currentVaultKeyCopy())
+        }
+
+    @Test
+    fun `wrong old password in changePassword counts toward backoff and is refused while waiting`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            repeat(4) { assertFalse(r.changePassword("wrong".toCharArray(), strong2.toCharArray())) }
+            assertEquals(4, SecurityStateStore(tmp.root).read().failures)
+            val before = calls.get()
+            assertFalse(r.changePassword(strong.toCharArray(), strong2.toCharArray()))
+            assertEquals(before, calls.get())
+            clock.elapsed += 30_000
+            assertTrue(r.changePassword(strong.toCharArray(), strong2.toCharArray()))
+            assertEquals(0, SecurityStateStore(tmp.root).read().failures)
+        }
+
+    @Test
+    fun `corrupt security json fails closed`() {
+        java.io.File(tmp.root, "security.json").writeText("{not json")
+        val s = SecurityStateStore(tmp.root).read()
+        assertEquals(4, s.failures)
+        assertFalse(s.biometricEnabled)
+        assertNull(s.lastPwBootCount)
+        assertNull(s.lastPwElapsedMs)
+        assertTrue(clock.passwordRequired(s))
+    }
+
+    @Test
+    fun `unknown boot count requires password`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            assertFalse(clock.passwordRequired(SecurityStateStore(tmp.root).read()))
+            val dir = tmp.newFolder()
+            clock.boot = -1
+            val r2 = repo(dir)
+            r2.create(strong.toCharArray())
+            val s = SecurityStateStore(dir).read()
+            assertNull(s.lastPwBootCount)
+            assertTrue(clock.passwordRequired(s))
         }
 }

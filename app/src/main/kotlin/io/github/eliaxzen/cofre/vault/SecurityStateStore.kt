@@ -13,7 +13,7 @@ data class SecurityState(
     val autoLockMs: Long = 120_000L,
 )
 
-/** security.json, atomic. Missing or unreadable file yields defaults. */
+/** security.json, atomic. Missing file yields defaults; a corrupt one yields [FAIL_CLOSED]. */
 class SecurityStateStore(
     dir: File,
 ) {
@@ -34,7 +34,7 @@ class SecurityStateStore(
                 autoLockMs = o.optLong("autoLockMs", 120_000L),
             )
         } catch (_: Exception) {
-            SecurityState()
+            FAIL_CLOSED
         }
     }
 
@@ -54,6 +54,11 @@ class SecurityStateStore(
 
     @Synchronized
     fun update(f: (SecurityState) -> SecurityState): SecurityState = f(read()).also(::write)
+
+    companion object {
+        /** Corrupt state: 30 s backoff applies, biometrics off, password required. */
+        val FAIL_CLOSED = SecurityState(failures = 4)
+    }
 
     private fun JSONObject.optLongOrNull(k: String): Long? = if (isNull(k)) null else getLong(k)
 }

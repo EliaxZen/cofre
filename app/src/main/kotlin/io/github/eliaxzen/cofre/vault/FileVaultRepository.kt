@@ -41,6 +41,9 @@ class FileVaultRepository(
     private val keyLock = Any()
     private var vk: ByteArray? = null
     private var header: VaultHeader? = null
+    private var lockGen = 0 // guarded by keyLock; lock() bumps it so in-flight unlocks cannot install a key
+
+    private fun currentGen(): Int = synchronized(keyLock) { lockGen }
 
     override suspend fun create(password: CharArray) {
         try {
@@ -73,22 +76,15 @@ class FileVaultRepository(
                     check(store.exists()) { "No vault" }
                     val wait = remainingWaitMs()
                     if (wait > 0) return@withContext UnlockResult.Wait(wait)
+                    val gen = currentGen()
                     val pw = password.toUtf8Zeroable()
                     try {
                         val o = VaultCodec.openWithPassword(store.read(), pw, kdf)
-                        finishUnlock(o)
+                        if (!finishUnlock(o, gen)) return@withContext UnlockResult.Wrong(0) // locked meanwhile: stay locked
                         markPasswordUnlock()
                         UnlockResult.Ok
                     } catch (_: WrongPasswordOrCorruptException) {
-                        val s =
-                            sec.update {
-                                it.copy(
-                                    failures = it.failures + 1,
-                                    lastFailureElapsedMs = clock.elapsedMs(),
-                                    lastFailureBootCount = clock.bootCount(),
-                                )
-                            }
-                        UnlockResult.Wrong(Backoff.delayMs(s.failures))
+                        UnlockResult.Wrong(recordFailure())
                     } finally {
                         pw.wipe()
                     }
@@ -106,53 +102,74 @@ class FileVaultRepository(
         if (delay == 0L) return 0L
         val elapsed = clock.elapsedMs()
         val last = s.lastFailureElapsedMs
-        if (last == null || s.lastFailureBootCount != clock.bootCount() || elapsed < last) {
+        if (last == null || clock.bootCount() < 0 || s.lastFailureBootCount != clock.bootCount() || elapsed < last) {
             sec.update { it.copy(lastFailureElapsedMs = elapsed, lastFailureBootCount = clock.bootCount()) }
             return delay
         }
         return (last + delay - elapsed).coerceAtLeast(0L)
     }
 
+    /** Returns the wait before the next attempt. */
+    private fun recordFailure(): Long {
+        val s =
+            sec.update {
+                it.copy(failures = it.failures + 1, lastFailureElapsedMs = clock.elapsedMs(), lastFailureBootCount = clock.bootCount())
+            }
+        return Backoff.delayMs(s.failures)
+    }
+
     private fun markPasswordUnlock() {
         val e = clock.elapsedMs()
+        val boot = clock.bootCount().takeIf { it >= 0 } // unknown boot count: leave null so the password stays required
         sec.update {
             it.copy(
                 failures = 0,
                 lastFailureElapsedMs = null,
                 lastFailureBootCount = null,
-                lastPwBootCount = clock.bootCount(),
+                lastPwBootCount = boot,
                 lastPwElapsedMs = e,
             )
         }
     }
 
-    private fun finishUnlock(o: Opened) {
+    /** False (and key wiped) when lock() ran since [gen] was read. */
+    private fun finishUnlock(
+        o: Opened,
+        gen: Int,
+    ): Boolean {
         try {
-            install(o.vk, o.header, ItemsJson.decode(o.plaintext))
+            return install(o.vk, o.header, ItemsJson.decode(o.plaintext), gen)
         } finally {
             o.plaintext.wipe()
         }
     }
 
-    /** Takes ownership of [newVk]. */
+    /** Takes ownership of [newVk]; wipes it and returns false if lock() ran since [gen]. */
     private fun install(
         newVk: ByteArray,
         h: VaultHeader,
         items: List<VaultItem>,
-    ) {
+        gen: Int = currentGen(),
+    ): Boolean {
         synchronized(keyLock) {
+            if (lockGen != gen) {
+                newVk.wipe()
+                return false
+            }
             vk?.wipe()
             vk = newVk
             header = h
+            mutableState.value = VaultState.Unlocked(items)
         }
-        mutableState.value = VaultState.Unlocked(items)
+        return true
     }
 
     override suspend fun unlockWithKey(vk: ByteArray) {
         mutex.withLock {
             withContext(io) {
+                val gen = currentGen()
                 val o = VaultCodec.openWithKey(store.read(), vk.copyOf())
-                finishUnlock(o)
+                finishUnlock(o, gen)
             }
         }
     }
@@ -164,8 +181,9 @@ class FileVaultRepository(
             vk?.wipe()
             vk = null
             header = null
+            lockGen++
+            if (mutableState.value !is VaultState.NoVault) mutableState.value = VaultState.Locked
         }
-        if (mutableState.value !is VaultState.NoVault) mutableState.value = VaultState.Locked
     }
 
     private fun unlockedItems(): List<VaultItem> = (mutableState.value as? VaultState.Unlocked)?.items ?: error("Vault locked")
@@ -204,6 +222,7 @@ class FileVaultRepository(
             return mutex.withLock {
                 withContext(io) {
                     val items = (mutableState.value as? VaultState.Unlocked)?.items ?: return@withContext false
+                    if (remainingWaitMs() > 0) return@withContext false
                     val oldPw = old.toUtf8Zeroable()
                     val newPw = new.toUtf8Zeroable()
                     val newVk = ByteArray(32).also(rng::nextBytes)
@@ -214,6 +233,7 @@ class FileVaultRepository(
                                 it.plaintext.wipe()
                             }
                         } catch (_: WrongPasswordOrCorruptException) {
+                            recordFailure()
                             return@withContext false
                         }
                         val params = synchronized(keyLock) { header!!.params }
@@ -224,6 +244,7 @@ class FileVaultRepository(
                         } finally {
                             pt.wipe()
                         }
+                        markPasswordUnlock()
                         install(newVk.copyOf(), h, items)
                         mutableKeyChanged.tryEmit(Unit)
                         true
