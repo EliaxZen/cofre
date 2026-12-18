@@ -1,0 +1,151 @@
+package io.github.eliaxzen.cofre.ui.components
+
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.eliaxzen.cofre.ui.theme.CofreColors
+import io.github.eliaxzen.cofre.ui.theme.CofreTheme
+
+/**
+ * Text field with floating label. `secret` fields are masked, keep the reveal toggle in plain
+ * `remember` (never saveable), disable autocorrect and ask the IME not to learn from input.
+ * Callers must not put secret values in rememberSaveable either.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun CofreTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    secret: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var revealed by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val border by animateColorAsState(
+        if (focused) CofreColors.Accent else CofreColors.Outline,
+        label = "border",
+    )
+    val options =
+        if (secret) {
+            KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+        } else {
+            KeyboardOptions.Default
+        }
+    val field = @Composable {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            interactionSource = source,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(CofreColors.Accent),
+            keyboardOptions = options,
+            visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(CofreColors.Surface)
+            .border(1.dp, border, MaterialTheme.shapes.medium)
+            .padding(start = 16.dp, end = if (secret) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            Column {
+                Text(
+                    label,
+                    modifier = Modifier.clearAndSetSemantics {}, // the field announces the label itself
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (secret) NoPersonalizedLearning(field) else field()
+            }
+        }
+        if (secret) {
+            TextButton(onClick = { revealed = !revealed }) {
+                Text(if (revealed) "Ocultar" else "Mostrar", color = CofreColors.Accent)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun NoPersonalizedLearning(content: @Composable () -> Unit) {
+    InterceptPlatformTextInput(
+        interceptor =
+            object : PlatformTextInputInterceptor {
+                override suspend fun interceptStartInputMethod(
+                    request: PlatformTextInputMethodRequest,
+                    nextHandler: PlatformTextInputSession,
+                ): Nothing = nextHandler.startInputMethod(NoLearningRequest(request))
+            },
+        content = content,
+    )
+}
+
+private class NoLearningRequest(
+    private val inner: PlatformTextInputMethodRequest,
+) : PlatformTextInputMethodRequest {
+    override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
+        inner.createInputConnection(outAttributes).also {
+            outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+}
+
+@Preview(backgroundColor = 0xFF000000, showBackground = true)
+@Composable
+private fun CofreTextFieldPreview() =
+    CofreTheme {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CofreTextField("usuario", {}, "Usuário", secret = false)
+            CofreTextField("segredo", {}, "Senha", secret = true)
+        }
+    }

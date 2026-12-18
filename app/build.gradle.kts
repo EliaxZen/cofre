@@ -76,6 +76,9 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.bouncycastle)
     implementation(libs.haze)
+    implementation(libs.haze.blur)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
     implementation(libs.profileinstaller)
 
     testImplementation(libs.junit)
