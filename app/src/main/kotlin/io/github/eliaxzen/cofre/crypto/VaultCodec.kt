@@ -23,6 +23,7 @@ object VaultCodec {
         rng: SecureRandom,
     ): VaultHeader {
         require(vk.size == 32) { "Invalid key size" }
+        require(KdfParams.isReadable(params)) { "Unreadable KDF params" }
         val salt = ByteArray(VaultHeader.SALT_LEN).also(rng::nextBytes)
         val kek = kdf.derive(password, salt, params)
         try {

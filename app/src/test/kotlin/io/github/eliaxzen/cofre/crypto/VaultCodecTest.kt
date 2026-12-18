@@ -88,6 +88,8 @@ class VaultCodecTest {
     @Test
     fun `rejects unknown version`() = assertInvalidNoKdf(build().also { it[6] = 2 })
 
+    private fun fileWith(p: KdfParams): ByteArray = VaultHeader(p, ByteArray(16), ByteArray(12), ByteArray(48)).bytes() + ByteArray(12 + 16)
+
     @Test
     fun `rejects oversized memory param`() =
         assertInvalidNoKdf(
@@ -98,6 +100,35 @@ class VaultCodecTest {
                 it[10] = 0
             },
         )
+
+    @Test
+    fun `rejects out of range params`() {
+        listOf(
+            KdfParams(1_048_577, 2, 1),
+            KdfParams(65_535, 2, 1),
+            KdfParams(65_536, 0, 1),
+            KdfParams(65_536, 21, 1),
+            KdfParams(65_536, 2, 0),
+            KdfParams(65_536, 2, 5),
+        ).forEach { assertInvalidNoKdf(fileWith(it)) }
+    }
+
+    @Test
+    fun `accepts boundary params`() {
+        listOf(
+            KdfParams(65_536, 1, 1),
+            KdfParams(1_048_576, 20, 4),
+        ).forEach { assertEquals(it, VaultCodec.parseHeader(fileWith(it)).params) }
+    }
+
+    @Test
+    fun `newHeader rejects unreadable params`() {
+        val kdf = FakeKdf()
+        assertThrows(IllegalArgumentException::class.java) {
+            VaultCodec.newHeader(pw, vk, KdfParams(65_535, 2, 1), kdf, rng)
+        }
+        assertEquals(0, kdf.calls)
+    }
 
     @Test
     fun `rejects truncated file`() {
