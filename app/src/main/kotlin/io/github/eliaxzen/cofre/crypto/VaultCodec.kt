@@ -26,17 +26,10 @@ object VaultCodec {
         val salt = ByteArray(VaultHeader.SALT_LEN).also(rng::nextBytes)
         val kek = kdf.derive(password, salt, params)
         try {
-            // AAD includes the nonce, so fix the nonce first and make AesGcm.seal draw exactly it.
             val nonce = ByteArray(VaultHeader.NONCE_LEN).also(rng::nextBytes)
             val probe = VaultHeader(params, salt, nonce, ByteArray(VaultHeader.WRAPPED_VK_LEN))
-            val fixed =
-                object : SecureRandom() {
-                    override fun nextBytes(bytes: ByteArray) {
-                        nonce.copyInto(bytes)
-                    }
-                }
-            val sealed = AesGcm.seal(kek, vk, probe.aadForVk(), fixed)
-            return VaultHeader(params, salt, nonce, sealed.ciphertext)
+            val wrapped = AesGcm.sealWithNonce(kek, nonce, vk, probe.aadForVk())
+            return VaultHeader(params, salt, nonce, wrapped)
         } finally {
             kek.wipe()
         }
