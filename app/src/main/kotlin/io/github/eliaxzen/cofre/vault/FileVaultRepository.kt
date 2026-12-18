@@ -136,7 +136,7 @@ class FileVaultRepository(
                     } catch (_: WrongPasswordOrCorruptException) {
                         UnlockResult.Wrong(recordFailure())
                     } catch (_: InvalidVaultException) {
-                        UnlockResult.Wrong(0) // damaged file: not a password guess, so not counted
+                        UnlockResult.Damaged
                     } finally {
                         pw.wipe()
                     }

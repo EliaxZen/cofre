@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Main-thread only. Locks on app background and after [timeoutMs] without user interaction. */
 class AutoLock(
@@ -42,17 +43,23 @@ class AutoLock(
 
     /**
      * Runs [block] (SAF picker, BiometricPrompt) without locking on background; no inactivity timer meanwhile.
+     * After 5 minutes the block is cancelled and the vault locks, as on inactivity.
      * A background event during [block] that is not followed by [onAppForeground] locks when [block] ends.
      */
     fun suspendFor(block: suspend () -> Unit) {
         suspended++
         timer?.cancel()
         scope.launch {
+            var timedOut = false
             try {
-                block()
+                // A picker or prompt that never answers must not disable auto-lock forever.
+                timedOut = withTimeoutOrNull(MAX_SUSPEND_MS) { block() } == null
             } finally {
                 suspended--
-                if (suspended == 0 && pendingLock) {
+                if (timedOut) {
+                    pendingLock = false
+                    repo.lock()
+                } else if (suspended == 0 && pendingLock) {
                     pendingLock = false
                     repo.lock()
                 } else {
@@ -60,5 +67,9 @@ class AutoLock(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val MAX_SUSPEND_MS = 5 * 60 * 1000L
     }
 }

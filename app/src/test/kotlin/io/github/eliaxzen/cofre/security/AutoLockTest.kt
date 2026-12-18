@@ -137,4 +137,51 @@ class AutoLockTest {
             runCurrent()
             assertEquals(0, repo.locks)
         }
+
+    @Test
+    fun `throwing block still un-suspends`() =
+        runTest {
+            val repo = FakeRepo()
+            val quiet = kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }
+            val scope =
+                kotlinx.coroutines.CoroutineScope(
+                    kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler) + quiet,
+                )
+            val lock = AutoLock(repo, { 1_000L }, scope)
+            lock.suspendFor { error("picker failed") }
+            runCurrent()
+            lock.onAppBackground()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `cancelled block still un-suspends`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            gate.cancel()
+            runCurrent()
+            lock.onAppBackground()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `suspendFor has a 5 minute ceiling that locks`() =
+        runTest {
+            val repo = FakeRepo()
+            val lock = make(repo)
+            lock.suspendFor { kotlinx.coroutines.CompletableDeferred<Unit>().await() }
+            runCurrent()
+            advanceTimeBy(5 * 60 * 1000L - 1)
+            runCurrent()
+            assertEquals(0, repo.locks)
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals(1, repo.locks)
+            lock.onAppBackground()
+            assertEquals(2, repo.locks)
+        }
 }

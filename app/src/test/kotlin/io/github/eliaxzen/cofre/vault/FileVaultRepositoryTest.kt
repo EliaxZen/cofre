@@ -109,6 +109,17 @@ class FileVaultRepositoryTest {
         }
 
     @Test
+    fun `unreadable vault file returns Damaged and is not counted`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.lock()
+            java.io.File(tmp.root, "vault.cofre").writeBytes(ByteArray(64))
+            assertEquals(UnlockResult.Damaged, r.unlock(strong.toCharArray()))
+            assertEquals(0, SecurityStateStore(tmp.root).read().failures)
+        }
+
+    @Test
     fun `wrong password 4 times then Wait without calling kdf`() =
         runTest {
             val r = repo()
