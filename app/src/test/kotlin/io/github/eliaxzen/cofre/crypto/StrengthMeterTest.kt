@@ -46,6 +46,18 @@ class StrengthMeterTest {
     }
 
     @Test
+    fun `keyboard walks and blocklist passphrases are not strong`() {
+        val pws =
+            listOf(
+                "Sunshine!@#$%^&*()_+",
+                "password-letmein-dragon-monkey-sunshine-iloveyou",
+                "qwertyuiop!@#$%^&*()",
+                "Abc123456789!@#$",
+            )
+        for (pw in pws) assertNotEquals(pw, Strength.STRONG, StrengthMeter.score(pw))
+    }
+
+    @Test
     fun `diceware counts 12_9 bits per word`() {
         assertEquals(64.5, StrengthMeter.estimateBits("abc def ghi jkl mno"), 0.01)
     }

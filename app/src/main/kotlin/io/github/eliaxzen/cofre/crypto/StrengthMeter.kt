@@ -5,7 +5,8 @@ import kotlin.math.ln
 enum class Strength { VERY_WEAK, WEAK, GOOD, STRONG }
 
 object StrengthMeter {
-    private val runs = listOf("abcdefghijklmnopqrstuvwxyz", "0123456789", "qwertyuiop", "asdfghjkl", "zxcvbnm")
+    private val runs =
+        listOf("abcdefghijklmnopqrstuvwxyz", "0123456789", "qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890", "!@#\$%^&*()_+")
     private const val DICEWARE_BITS = 12.9
     private const val WORD_BITS = 10.0
     private const val YEAR_BITS = 7.0
@@ -23,6 +24,7 @@ object StrengthMeter {
                 "mudar123 abc123 123456 1234567 12345678 123456789 1234567890 654321 000000 111111 654321 estrela " +
                 "carlos fernando joao maria lucas gabriel pedro rafael felipe amigos brasil2 verao"
         ).split(' ').distinct().filter { it.length >= 4 }
+    private val COMMON_SET = COMMON.toSet()
 
     private fun log2(x: Double) = ln(x) / ln(2.0)
 
@@ -79,17 +81,26 @@ object StrengthMeter {
             }
         }
         YEAR.findAll(low).forEach { cover(it.range.first, it.range.last + 1, YEAR_BITS) }
-        for (norm in leetVariants(low)) {
+        var hasCommon = false
+        // Raw text catches digit-only entries (123456); leet variants catch p4ssw0rd.
+        for (norm in listOf(low) + leetVariants(low)) {
             for (w in COMMON) {
-                val at = norm.indexOf(w)
-                if (at >= 0) cover(at, at + w.length, WORD_BITS)
+                var at = norm.indexOf(w)
+                while (at >= 0) {
+                    hasCommon = true
+                    cover(at, at + w.length, WORD_BITS)
+                    at = norm.indexOf(w, at + w.length)
+                }
             }
         }
         val bits = cost.sum() + extra
         val words = pw.split(' ', '-').filter { it.length >= 3 }.toSet()
-        val dice = if (words.size >= 5) words.size * DICEWARE_BITS else 0.0
-        return maxOf(bits, dice)
+        val dice = if (words.size >= 5) words.sumOf { if (isCommon(it)) WORD_BITS else DICEWARE_BITS } else 0.0
+        // A blocklisted word anywhere caps the estimate at the weaker of the two models.
+        return if (hasCommon && dice > 0) minOf(bits, dice) else maxOf(bits, dice)
     }
+
+    private fun isCommon(w: String): Boolean = (listOf(w.lowercase()) + leetVariants(w.lowercase())).any { it in COMMON_SET }
 
     private fun leetVariants(s: String): List<String> =
         listOf('i', 'l').map { one ->
