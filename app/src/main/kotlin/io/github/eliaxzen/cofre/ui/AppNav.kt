@@ -1,20 +1,18 @@
 package io.github.eliaxzen.cofre.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -23,9 +21,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.eliaxzen.cofre.AppGraph
 import io.github.eliaxzen.cofre.security.BiometricUnlocker
+import io.github.eliaxzen.cofre.ui.screens.DetailScreen
+import io.github.eliaxzen.cofre.ui.screens.EditScreen
+import io.github.eliaxzen.cofre.ui.screens.ListScreen
 import io.github.eliaxzen.cofre.ui.screens.LockScreen
+import io.github.eliaxzen.cofre.ui.screens.NEW_ITEM_ID
+import io.github.eliaxzen.cofre.ui.screens.SettingsScreen
 import io.github.eliaxzen.cofre.ui.screens.SetupScreen
-import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreMotion
 import io.github.eliaxzen.cofre.vault.VaultState
 
@@ -49,6 +51,7 @@ private val rootRoutes = setOf(Routes.SETUP, Routes.LOCK, Routes.LIST)
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.pushes() = targetState.destination.route !in rootRoutes
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNav(
     graph: AppGraph,
@@ -61,29 +64,57 @@ fun AppNav(
             .value
             .route()
     val start = remember { target } // later changes are applied by the effect below, not by rebuilding the graph
-    NavHost(
-        navController = nav,
-        startDestination = start,
-        enterTransition = {
-            if (pushes()) {
-                slideInHorizontally(
-                    CofreMotion.springOffset,
-                ) { it / 3 } + fadeIn(CofreMotion.spring)
-            } else {
-                fadeIn(CofreMotion.spring)
+
+    // Ignore a second tap while the first push is still animating.
+    fun go(route: String) {
+        if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(route)
+    }
+    // SharedTransitionLayout wraps the whole NavHost so list and detail can share the icon and bounds.
+    SharedTransitionLayout {
+        NavHost(
+            navController = nav,
+            startDestination = start,
+            enterTransition = {
+                if (pushes()) {
+                    slideInHorizontally(
+                        CofreMotion.springOffset,
+                    ) { it / 3 } + fadeIn(CofreMotion.spring)
+                } else {
+                    fadeIn(CofreMotion.spring)
+                }
+            },
+            exitTransition = { fadeOut(CofreMotion.spring) },
+            popEnterTransition = { fadeIn(CofreMotion.spring) },
+            popExitTransition = { slideOutHorizontally(CofreMotion.springOffset) { it / 3 } + fadeOut(CofreMotion.spring) },
+        ) {
+            composable(Routes.SETUP) { SetupScreen(graph) }
+            composable(Routes.LOCK) { LockScreen(graph, unlocker) }
+            // Only item ids travel in routes, never secrets.
+            composable(Routes.LIST) {
+                ListScreen(
+                    graph,
+                    onOpen = { go("item/$it") },
+                    onNew = { go("edit/$NEW_ITEM_ID") },
+                    onSettings = { go(Routes.SETTINGS) },
+                    shared = this@SharedTransitionLayout,
+                    visibility = this@composable,
+                )
             }
-        },
-        exitTransition = { fadeOut(CofreMotion.spring) },
-        popEnterTransition = { fadeIn(CofreMotion.spring) },
-        popExitTransition = { slideOutHorizontally(CofreMotion.springOffset) { it / 3 } + fadeOut(CofreMotion.spring) },
-    ) {
-        composable(Routes.SETUP) { SetupScreen(graph) }
-        composable(Routes.LOCK) { LockScreen(graph, unlocker) }
-        // Placeholders below: Task 10 replaces them. Only item ids travel in routes.
-        composable(Routes.LIST) { Placeholder("Cofre desbloqueado") }
-        composable(Routes.ITEM) { Placeholder("Item") }
-        composable(Routes.EDIT) { Placeholder("Editar") }
-        composable(Routes.SETTINGS) { Placeholder("Ajustes") }
+            composable(Routes.ITEM) { entry ->
+                DetailScreen(
+                    graph,
+                    itemId = entry.arguments?.getString("itemId").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    onEdit = { go("edit/$it") },
+                    shared = this@SharedTransitionLayout,
+                    visibility = this@composable,
+                )
+            }
+            composable(Routes.EDIT) { entry ->
+                EditScreen(graph, entry.arguments?.getString("itemId").orEmpty(), onDone = { nav.popBackStack() })
+            }
+            composable(Routes.SETTINGS) { SettingsScreen(graph, unlocker, onBack = { nav.popBackStack() }) }
+        }
     }
     // The vault state drives the graph: lock/wipe/import clear the whole back stack, so no item screen survives a lock.
     val current by nav.currentBackStackEntryAsState()
@@ -93,6 +124,3 @@ fun AppNav(
         if (!ok) nav.navigate(target) { popUpTo(nav.graph.findStartDestination().id) { inclusive = true } }
     }
 }
-
-@Composable
-private fun Placeholder(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) { Text(text, color = CofreColors.TextPrimary) }
