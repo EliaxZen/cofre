@@ -17,6 +17,7 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
+      # Release PRs made with GITHUB_TOKEN get no CI; the owner merges them by admin bypass via PR (no PAT/App token).
       - id: rp
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
@@ -65,7 +66,12 @@ jobs:
           scripts/check-no-log.sh
           apk="app/build/outputs/apk/release/app-release.apk"
           scripts/check-apk.sh "$apk"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
+          expected="$(tr -d '[:space:]' < .github/signing-cert-sha256.txt)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::.github/signing-cert-sha256.txt missing or still a placeholder"; exit 1; }
+          certs="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          actual="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d '[:space:]')"
+          [ "$actual" = "$expected" ] || { echo "::error::signer cert $actual != pinned $expected"; exit 1; }
           cp "$apk" "cofre-$TAG.apk"
           sha256sum "cofre-$TAG.apk" > "cofre-$TAG.apk.sha256"
       - name: Upload assets

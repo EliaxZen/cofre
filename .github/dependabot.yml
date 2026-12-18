@@ -4,7 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+    ignore:
+      # CodeQL lacks Kotlin 2.5 support; remove when it does
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">= 2.5.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: "ci(deps)"
