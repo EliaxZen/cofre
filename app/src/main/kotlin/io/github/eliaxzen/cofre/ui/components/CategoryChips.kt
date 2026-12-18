@@ -72,5 +72,5 @@ fun CategoryChips(
 @Composable
 private fun CategoryChipsPreview() =
     CofreTheme {
-        CategoryChips(listOf("Login", "Cart�o", "Nota"), selected = "Login", onSelect = {})
+        CategoryChips(listOf("Login", "Cartão", "Nota"), selected = "Login", onSelect = {})
     }
