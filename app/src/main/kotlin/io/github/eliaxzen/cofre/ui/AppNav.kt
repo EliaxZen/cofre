@@ -49,6 +49,12 @@ private fun VaultState.route() =
 
 private val rootRoutes = setOf(Routes.SETUP, Routes.LOCK, Routes.LIST)
 
+/** Pop only a settled screen that has something below it. */
+internal fun canPop(
+    resumed: Boolean,
+    hasPrevious: Boolean,
+) = resumed && hasPrevious
+
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.pushes() = targetState.destination.route !in rootRoutes
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -70,6 +76,14 @@ fun AppNav(
         if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(route)
     }
     // SharedTransitionLayout wraps the whole NavHost so list and detail can share the icon and bounds.
+
+    // Every Voltar/Cancelar goes through here: a double tap must not pop the root entry.
+    fun back() {
+        val entry = nav.currentBackStackEntry
+        if (canPop(entry?.lifecycle?.currentState == Lifecycle.State.RESUMED, nav.previousBackStackEntry != null)) {
+            nav.popBackStack()
+        }
+    }
     SharedTransitionLayout {
         NavHost(
             navController = nav,
@@ -104,16 +118,16 @@ fun AppNav(
                 DetailScreen(
                     graph,
                     itemId = entry.arguments?.getString("itemId").orEmpty(),
-                    onBack = { nav.popBackStack() },
+                    onBack = ::back,
                     onEdit = { go("edit/$it") },
                     shared = this@SharedTransitionLayout,
                     visibility = this@composable,
                 )
             }
             composable(Routes.EDIT) { entry ->
-                EditScreen(graph, entry.arguments?.getString("itemId").orEmpty(), onDone = { nav.popBackStack() })
+                EditScreen(graph, entry.arguments?.getString("itemId").orEmpty(), onDone = ::back)
             }
-            composable(Routes.SETTINGS) { SettingsScreen(graph, unlocker, onBack = { nav.popBackStack() }) }
+            composable(Routes.SETTINGS) { SettingsScreen(graph, unlocker, onBack = ::back) }
         }
     }
     // The vault state drives the graph: lock/wipe/import clear the whole back stack, so no item screen survives a lock.

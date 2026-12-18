@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import io.github.eliaxzen.cofre.AppGraph
 import io.github.eliaxzen.cofre.BuildConfig
 import io.github.eliaxzen.cofre.crypto.StrengthMeter
@@ -156,7 +158,10 @@ fun SettingsScreen(
     suspend fun invalidateBiometrics() {
         val was = bio
         unlocker.disable()
-        persistBiometricFlag(graph, false)
+        // The stored flag must match bio.bin (now gone): retry once, then tell the user.
+        if (!persistBiometricFlag(graph, false) && !persistBiometricFlag(graph, false)) {
+            fail("Não foi possível atualizar o estado da biometria. Desative e ative de novo em Ajustes.")
+        }
         bio = false
         offerBio = was && bioAvailable
     }
@@ -182,17 +187,16 @@ fun SettingsScreen(
     fun disableBiometrics() {
         unlocker.disable()
         bio = false
-        scope.launch { persistBiometricFlag(graph, false) }
+        scope.launch {
+            // NonCancellable: leaving the screen must not leave the flag true while bio.bin is gone.
+            val saved = withContext(NonCancellable) { persistBiometricFlag(graph, false) }
+            if (!saved) fail("Não foi possível salvar a preferência de biometria.")
+        }
     }
 
     fun setAutoLock(ms: Long) {
-        autoMs = ms
-        try {
-            graph.setAutoLockMs(ms)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            fail("Não foi possível salvar o tempo de bloqueio.")
+        scope.launch {
+            if (graph.setAutoLockMs(ms)) autoMs = ms else fail("Não foi possível salvar o tempo de bloqueio.")
         }
     }
 
@@ -207,7 +211,12 @@ fun SettingsScreen(
         message = null
         graph.autoLock.suspendFor {
             try {
-                start()
+                try {
+                    start()
+                } catch (_: android.content.ActivityNotFoundException) {
+                    fail("Nenhum seletor de arquivos disponível neste aparelho.")
+                    return@suspendFor
+                }
                 val uri = result.await() ?: return@suspendFor
                 body(uri)
             } finally {
@@ -219,11 +228,20 @@ fun SettingsScreen(
     fun export() =
         saf({ createLauncher.launch("cofre-backup-${LocalDate.now()}.cofre") }) { uri ->
             try {
-                val out = context.contentResolver.openOutputStream(uri, "wt")
-                if (out == null) {
+                // Provider I/O (possibly cloud-backed) stays off the main thread.
+                val written =
+                    withContext(Dispatchers.IO) {
+                        val out = context.contentResolver.openOutputStream(uri, "wt")
+                        if (out == null) {
+                            false
+                        } else {
+                            out.use { graph.repo.exportTo(it) }
+                            true
+                        }
+                    }
+                if (!written) {
                     fail("Não foi possível gravar o arquivo.")
                 } else {
-                    out.use { graph.repo.exportTo(it) }
                     message = "Backup exportado. Ele só abre com a senha mestra atual."
                     Haptics.confirm(view)
                 }
@@ -422,6 +440,7 @@ fun SettingsScreen(
     if (importBytes != null) {
         AlertDialog(
             onDismissRequest = { if (!importBusy) cancelImport() },
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             containerColor = CofreColors.Surface,
             title = { Text("Substituir o cofre?") },
             text = {

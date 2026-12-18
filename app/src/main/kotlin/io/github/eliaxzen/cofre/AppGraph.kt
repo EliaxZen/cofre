@@ -12,11 +12,15 @@ import io.github.eliaxzen.cofre.vault.SecurityStateStore
 import io.github.eliaxzen.cofre.vault.SystemClocks
 import io.github.eliaxzen.cofre.vault.VaultRepository
 import io.github.eliaxzen.cofre.vault.VaultStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
 
 /** Manual dependency graph, one per process. BiometricUnlocker needs an Activity, so it lives in MainActivity. */
@@ -43,9 +47,24 @@ class AppGraph(
         scope.launch(Dispatchers.IO) { autoLockMs = security.read().autoLockMs }
     }
 
-    /** Task 10 settings call this instead of writing autoLockMs to the store directly. */
-    fun setAutoLockMs(ms: Long) {
-        autoLockMs = ms
-        scope.launch(Dispatchers.IO) { security.update { it.copy(autoLockMs = ms) } }
-    }
+    /** Settings call this instead of writing autoLockMs to the store. False = not saved, the old value stays active. */
+    suspend fun setAutoLockMs(ms: Long): Boolean =
+        saveAutoLock(ms, { v -> security.update { it.copy(autoLockMs = v) } }, Dispatchers.IO) { autoLockMs = it }
 }
+
+/** Writes first, updates the in-memory cache only on success; IOException gives false, cancellation is rethrown. */
+internal suspend fun saveAutoLock(
+    ms: Long,
+    write: (Long) -> Unit,
+    io: CoroutineDispatcher,
+    onSaved: (Long) -> Unit,
+): Boolean =
+    try {
+        withContext(io) { write(ms) }
+        onSaved(ms)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        false
+    }

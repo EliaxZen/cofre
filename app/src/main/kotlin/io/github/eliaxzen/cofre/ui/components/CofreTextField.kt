@@ -57,6 +57,7 @@ fun CofreTextField(
     label: String,
     secret: Boolean,
     modifier: Modifier = Modifier,
+    singleLine: Boolean = true, // false: multi-line (notes); newlines are kept in the value
 ) {
     var revealed by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
@@ -67,7 +68,8 @@ fun CofreTextField(
     )
     val options =
         if (secret) {
-            KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+            // The Password keyboard type has no Enter key for newlines, so multi-line secrets use Text.
+            KeyboardOptions(keyboardType = if (singleLine) KeyboardType.Password else KeyboardType.Text, autoCorrectEnabled = false)
         } else {
             KeyboardOptions.Default
         }
@@ -76,7 +78,8 @@ fun CofreTextField(
             value = value,
             onValueChange = onValueChange,
             interactionSource = source,
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 4,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(CofreColors.Accent),
             keyboardOptions = options,

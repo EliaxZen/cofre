@@ -150,7 +150,7 @@ fun EditScreen(
         StrengthIndicator(password, visible = password.isNotEmpty())
         TextButton(onClick = { generator = true }) { Text("Gerar senha", color = CofreColors.Accent) }
         CofreTextField(url, { url = it }, "Endereço", secret = false)
-        CofreTextField(notes, { notes = it }, "Notas", secret = true)
+        CofreTextField(notes, { notes = it }, "Notas", secret = true, singleLine = false)
         Text("Categoria", color = CofreColors.TextSecondary)
         CategoryChips(
             categories = names,

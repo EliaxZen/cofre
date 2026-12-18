@@ -35,6 +35,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eliaxzen.cofre.AppGraph
 import io.github.eliaxzen.cofre.ui.components.Haptics
@@ -142,6 +144,7 @@ fun DetailScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             containerColor = CofreColors.Surface,
             title = { Text("Apagar este item?") },
             text = { Text("Esta ação não pode ser desfeita.") },
