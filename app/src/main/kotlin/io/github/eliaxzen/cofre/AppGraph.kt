@@ -58,8 +58,21 @@ class AppGraph(
     @Volatile
     var mainActivityStarted = false
 
+    /** In-memory copy of the security file, so composables never read it on the main thread. */
+    @Volatile
+    private var securitySnapshot: SecurityState = SecurityState()
+
+    fun securitySnapshot(): SecurityState = securitySnapshot
+
+    /** Re-reads the file in IO; call after anything that may have changed it (unlock attempts, resume). */
+    suspend fun refreshSecurity() {
+        val s = withContext(Dispatchers.IO) { security.read() }
+        securitySnapshot = s
+        autoLockMs = s.autoLockMs
+    }
+
     init {
-        scope.launch(Dispatchers.IO) { autoLockMs = security.read().autoLockMs }
+        scope.launch { refreshSecurity() }
     }
 
     /** Settings call this instead of writing autoLockMs to the store. False = not saved, the old value stays active. */

@@ -18,6 +18,8 @@ import io.github.eliaxzen.cofre.ui.components.LocalOnUserInteraction
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 import io.github.eliaxzen.cofre.ui.toInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
     private val graph get() = (application as CofreApp).graph
@@ -27,7 +29,11 @@ class MainActivity : FragmentActivity() {
         PlatformHardening.apply(this)
         requestHighestRefreshRate()
         enableEdgeToEdge()
-        val unlocker = BiometricUnlocker(this, graph.biometricKey, graph.dir)
+        val unlocker =
+            BiometricUnlocker(this, graph.biometricKey, graph.dir) {
+                withContext(Dispatchers.IO) { graph.security.update { it.copy(biometricEnabled = false) } }
+                graph.refreshSecurity()
+            }
         setContent {
             CofreTheme {
                 CompositionLocalProvider(LocalOnUserInteraction provides { graph.autoLock.onUserInteraction() }) {
