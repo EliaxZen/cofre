@@ -1,5 +1,6 @@
 package io.github.eliaxzen.cofre.ui.components
 
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.animation.animateColorAsState
@@ -57,6 +58,7 @@ fun CofreTextField(
     label: String,
     secret: Boolean,
     modifier: Modifier = Modifier,
+    singleLine: Boolean = true, // false: multi-line (notes); newlines are kept in the value
 ) {
     var revealed by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
@@ -67,7 +69,8 @@ fun CofreTextField(
     )
     val options =
         if (secret) {
-            KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+            // The Password keyboard type has no Enter key for newlines, so multi-line secrets use Text.
+            KeyboardOptions(keyboardType = if (singleLine) KeyboardType.Password else KeyboardType.Text, autoCorrectEnabled = false)
         } else {
             KeyboardOptions.Default
         }
@@ -76,7 +79,8 @@ fun CofreTextField(
             value = value,
             onValueChange = onValueChange,
             interactionSource = source,
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 4,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(CofreColors.Accent),
             keyboardOptions = options,
@@ -102,7 +106,7 @@ fun CofreTextField(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (secret) NoPersonalizedLearning(field) else field()
+                HardenedInput(secret, field)
             }
         }
         if (secret) {
@@ -115,25 +119,44 @@ fun CofreTextField(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun NoPersonalizedLearning(content: @Composable () -> Unit) {
+private fun HardenedInput(
+    secret: Boolean,
+    content: @Composable () -> Unit,
+) {
     InterceptPlatformTextInput(
         interceptor =
             object : PlatformTextInputInterceptor {
                 override suspend fun interceptStartInputMethod(
                     request: PlatformTextInputMethodRequest,
                     nextHandler: PlatformTextInputSession,
-                ): Nothing = nextHandler.startInputMethod(NoLearningRequest(request))
+                ): Nothing = nextHandler.startInputMethod(HardenedRequest(request, secret))
             },
         content = content,
     )
 }
 
-private class NoLearningRequest(
+/** IME flags: no personalized learning on every field; secret fields also ask for no suggestions. */
+internal fun hardenedImeOptions(imeOptions: Int): Int = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+
+/** Only adds flags to a text input type, so a multi-line field keeps TYPE_TEXT_FLAG_MULTI_LINE (Enter = newline). */
+internal fun hardenedInputType(
+    inputType: Int,
+    secret: Boolean,
+): Int =
+    if (secret && inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
+        inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    } else {
+        inputType
+    }
+
+private class HardenedRequest(
     private val inner: PlatformTextInputMethodRequest,
+    private val secret: Boolean,
 ) : PlatformTextInputMethodRequest {
     override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
         inner.createInputConnection(outAttributes).also {
-            outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            outAttributes.imeOptions = hardenedImeOptions(outAttributes.imeOptions)
+            outAttributes.inputType = hardenedInputType(outAttributes.inputType, secret)
         }
 }
 
