@@ -95,8 +95,14 @@ private const val LABEL_MAX = 40
 fun sanitizeLabel(raw: String): String {
     val clean =
         raw
-            .filter { !Character.isISOControl(it) && Character.getType(it) != Character.FORMAT.toInt() && it !in BIDI }
-            .trim()
+            .filter {
+                val t = Character.getType(it)
+                !Character.isISOControl(it) &&
+                    t != Character.FORMAT.toInt() &&
+                    t != Character.LINE_SEPARATOR.toInt() &&
+                    t != Character.PARAGRAPH_SEPARATOR.toInt() &&
+                    it !in BIDI
+            }.trim()
     if (clean.length <= LABEL_MAX) return clean
     val cut = clean.take(LABEL_MAX)
     return (if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut) + "\u2026"

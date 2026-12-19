@@ -7,6 +7,7 @@ class SanitizeLabelTest {
     @Test
     fun `strips control, bidi and format characters`() {
         assertEquals("Banco Real", sanitizeLabel("Banco\u202E \u200FReal\u0000\n\u2066\u200B"))
+        assertEquals("ab", sanitizeLabel("a\u2028\u2029\r\nb"))
     }
 
     @Test

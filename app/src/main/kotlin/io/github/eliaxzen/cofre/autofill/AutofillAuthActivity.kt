@@ -128,8 +128,8 @@ class AutofillAuthActivity : FragmentActivity() {
     }
 
     private fun lockForFreshAuth() {
+        enteredLocked = true // even if already locked: the vault we open here must lock again on exit
         if (graph.repo.state.value !is VaultState.Unlocked) return
-        enteredLocked = true
         graph.repo.lock()
     }
 
@@ -315,7 +315,12 @@ class AutofillAuthActivity : FragmentActivity() {
     ): String =
         when (reason) {
             AuthReason.WEB_IN_APP ->
-                "Este formulário é uma página web (${req.form.origin?.let { HostNormalizer.normalize(it) ?: it }}) " +
+                "Este formulário é uma página web (${req.form.origin
+                    ?.let {
+                        HostNormalizer.normalize(
+                            it,
+                        )
+                    }?.let(::sanitizeLabel) ?: "site não identificado"}) " +
                     "dentro do app ${req.label}."
             AuthReason.INSECURE -> "Esta página não usa HTTPS. Suas credenciais podem ser interceptadas."
             AuthReason.OTHER_HOST -> {
