@@ -28,9 +28,7 @@ object FormParser {
             !FieldClassifier.isNegated(f)
     }
 
-    fun parse(all: List<FieldInfo>): ParsedForm? {
-        // B6: a zero-sized node is a honeypot, not a field the user can see. Ids are stable, so dropping is safe.
-        val fields = all.filter { it.width > 0 && it.height > 0 }
+    fun parse(fields: List<FieldInfo>): ParsedForm? {
         val roles = fields.map { FieldClassifier.classify(it) }
         val focus = fields.firstOrNull { it.focused }
         // Sem foco e com várias origens não há como escolher uma com segurança (R17).
