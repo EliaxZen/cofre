@@ -15,7 +15,7 @@ Antiobjetivos (a v2 falha mesmo funcionando): `INTERNET` no manifesto mesclado; 
 - **D1 Escopo.** `AutofillService` com preenchimento, pop-up "Salvar" (`SaveInfo`/`onSaveRequest`) e inline suggestions como bônus (API 30+). Sem `CredentialProviderService`, sem passkeys, sem login com Google (exigem rede ou não trazem ganho). Credential Manager e passkeys ficam em "Futuro (v3)" (§14), com o teste de 30 min no POCO como pré-requisito [02 §7].
 - **D2 Identidade do pedinte.** Pacote + SHA-256 do certificado atual de assinatura (`SigningInfo`). Domínio web só é aceito se o pacote for navegador da allowlist fechada, conferida por pacote + SHA-256 do certificado. Os SHA-256 dos navegadores nunca são digitados à mão: são coletados dos APKs instalados no POCO X7 Pro (`adb shell pm path` + `adb pull` + `apksigner verify --print-certs`) para Chrome, Firefox, Brave, Edge, Samsung Internet (se houver), Mi Browser e DuckDuckGo. Navegador que não estiver no aparelho fica fora da allowlist até ser coletado.
 - **D3 Sem Digital Asset Links.** Exige rede. A associação app↔site é confirmada pelo usuário na primeira vez e marcada "não verificada pelo site". Não existe casamento por nome nem heurística pacote↔domínio.
-- **D4 Casamento web.** Por domínio registrável (eTLD+1) com a Public Suffix List embarcada como asset (MPL 2.0 citada no README, script/task para atualizar a cada release). Só `https` (`http` exige confirmação). IDN normalizado para punycode. WebView de app que não é navegador recebe só itens vinculados ao PACOTE (mitigação AutoSpill/AutoFail). Nada de credencial nem `SaveInfo` em compatibility mode. Cada iframe vale pela própria origem.
+- **D4 Casamento web.** Por domínio registrável (eTLD+1) com a Public Suffix List embarcada como asset (MPL 2.0 citada no README, script/task para atualizar a cada release). Só `https` (`http` exige confirmação). IDN normalizado para punycode. WebView de app que não é navegador recebe só itens vinculados ao PACOTE e, quando o campo focado é conteúdo web dentro do app (origem não nula), o preenchimento exige confirmação mostrando o domínio da página (mitigação AutoSpill/AutoFail; a doc oficial manda tratar app com WebView como "app pedindo credencial de domínio"). Nada de credencial nem `SaveInfo` em compatibility mode. Cada iframe vale pela própria origem.
 - **D5 Bloqueado × aberto.** Bloqueado: `FillResponse.setAuthentication` com texto fixo e idêntico para qualquer pedido; nenhum índice em claro; nada revela se existe item. Aberto: datasets com `Dataset.setAuthentication` quando a política exigir (regra de 72 h/reboot etc., §8 R24). A Activity de autenticação reutiliza `LockScreen`, `BiometricUnlocker`, `PlatformHardening` (`FLAG_SECURE`), o backoff e `Clocks.passwordRequired`, com `setHideOverlayWindows(true)` quando disponível.
 - **D6 Salvar.** `onSaveRequest` nunca grava direto: sempre abre a Activity de confirmação do Cofre, com padrão "salvar como novo". Atualizar item existente mostra o diff e exige desbloqueio. Valores lidos com `getAutofillValue()`. Login em duas telas usa `clientState` (o usuário guardado) e `FLAG_DELAY_SAVE` quando preciso.
 - **D7 Acessibilidade.** Se houver serviço de acessibilidade de terceiros ativo, o Cofre mostra aviso e pede confirmação antes de preencher. Não bloqueia. Sem "modo paranoico" (YAGNI). Isto substitui a regra 28 de 04 §8 [04 V#16, regra 8].
@@ -92,6 +92,7 @@ FillEngine: Unlocked + identidade -> ItemMatcher
    para cada match: exige auth (Dataset.setAuthentication -> AutofillAuthActivity em modo "reauth")
         se  Clocks.passwordRequired(state)         (72 h ou reboot)
          ou match fraco (outro host do eTLD+1, http, host sem eTLD+1)
+         ou campo web dentro de app que não é navegador (WEB_IN_APP)
          ou serviço de acessibilidade de terceiros ativo
    senão: Dataset com valor direto (usuário+senha), só título+usuário na apresentação
    modo "reauth": se passwordRequired -> repo.lock() e LockScreen pede a senha mestra.
@@ -143,7 +144,7 @@ Tabela de [04 §7] com as correções de [04 V]. Coluna Teste: J = JVM, I = inst
 | T1 (B) | App falso com pacote/nome parecido pede credencial (Aonzo) | Só pacote + conjunto de SHA-256; sem mapa pacote→domínio (R3, R8) | J `ItemMatcher` cert diferente; M app falso `…spiketarget` com outra chave |
 | T2 (B) | App malicioso declara `webDomain` falso | `webDomain` só de navegador da allowlist (R10, R11) | J `IdentityPolicy`; I app que chama `setWebDomain("banco.exemplo")` |
 | T3 | Navegador falso (pacote de browser, outra chave) | Allowlist com certificado (R10) | J pkg `com.android.chrome` + cert errado → `Denied`; M |
-| T4 (B) | AutoSpill/AutoFail: WebView do app host, campo nativo, iframes | Webview de não-navegador só por pacote; grupo por origem; só o grupo do campo focado (R11, R17) | J `FormParser` árvore mista; I app com WebView + `EditText` oculto; M |
+| T4 (B) | AutoSpill/AutoFail: WebView do app host, campo nativo, iframes | Webview de não-navegador só por pacote e com confirmação do domínio da página (`WEB_IN_APP`); grupo por origem; só o grupo do campo focado (R11, R17) | J `FormParser` árvore mista; I app com WebView + `EditText` oculto; M |
 | T5 | Instant app impostor | `isInstantApp` → nada (R7). **NÃO CONFIRMADO** em aparelho: o comportamento de `getPackageInfo` para instant apps não foi testado [04 V#19]; sem infraestrutura de teste, vale só a recusa | J política com `isInstant=true` |
 | T6 | Certificado do app mudou/rotação | Sem match automático; confirmação com fingerprint antigo/novo após desbloqueio (R4, R5) | J; M reassinar APK de teste |
 | T7 | Homógrafo/IDN, sufixo de string | Rótulos, punycode, sem aproximado, PSL privada (R12, R13, R16) | J `test_psl` oficial + `exemplo.com` × `evilexemplo.com`, `xn--` |
@@ -178,11 +179,11 @@ Tabela de [04 §7] com as correções de [04 V]. Coluna Teste: J = JVM, I = inst
 
 **Web** (T2, T3, T4, T7–T9)
 - R10. `webDomain`/`webScheme` DEVEM valer só se o pacote for navegador da allowlist: pacote + conjunto de SHA-256 [04 V#5].
-- R11. Fora da allowlist DEVE ignorar `webDomain`; WebView de app que não é navegador DEVE casar só itens vinculados ao PACOTE+cert.
+- R11. Fora da allowlist DEVE ignorar `webDomain`; WebView de app que não é navegador DEVE casar só itens vinculados ao PACOTE+cert, e, se o grupo focado tem origem web (campo dentro do WebView), DEVE exigir confirmação com o domínio da página (`AuthReason.WEB_IN_APP`), mesmo com match exato; NÃO DEVE preencher campos nativos a partir de um pedido cujo grupo focado é web, nem o inverso (R17).
 - R12. O casamento DEVE comparar rótulos do host normalizado (punycode, minúsculo, sem ponto final); NÃO DEVE usar sufixo de string nem "contém".
 - R13. DEVE embarcar a PSL (ICANN + PRIVATE) como asset inalterado com SHA-256 fixo, validada com `test_psl.txt`; DEVE exibir a data da lista; DEVE citar MPL 2.0 no README; DEVE ter script de atualização rodado a cada release e falhar o release se a lista tiver mais de 180 dias; NÃO DEVE depender de OkHttp/Guava para isso [04 §2.2, 04 V#15].
 - R14. Host igual ao vínculo = casamento exato. Mesmo eTLD+1 com host diferente DEVE exigir confirmação do usuário mostrando o host real.
-- R15. Só `https` casa direto. `http` DEVE exigir confirmação com aviso; scheme nulo e hosts sem eTLD+1 válido (IP, `localhost`, `.local`, sem ponto) NÃO DEVEM receber credencial automática (host exato só com confirmação).
+- R15. Só `https` casa direto. `http` DEVE exigir confirmação com aviso; scheme nulo em navegador da allowlist NÃO DEVE receber credencial (`Denied`; decisão fechada, só o S12 pode abrir exceção por Ruling); hosts sem eTLD+1 válido (IP, `localhost`, `.local`, sem ponto) NÃO DEVEM receber credencial automática (host exato só com confirmação).
 - R16. Hosts `xn--` DEVEM ser exibidos em ASCII nas confirmações; NÃO DEVE haver casamento aproximado ou por confusáveis.
 - R17. Cada nó/iframe DEVE valer pela própria origem; o preenchimento DEVE cobrir só o grupo de campos de uma origem (a do campo focado) e NÃO DEVE misturar origens [04 V#9].
 - R18. Requisição com `FLAG_COMPATIBILITY_MODE_REQUEST` NÃO DEVE receber credencial nem `SaveInfo`; o manifesto NÃO DEVE declarar `compatibility-package` [04 V#5, regra nova 5].
@@ -195,7 +196,7 @@ Tabela de [04 §7] com as correções de [04 V]. Coluna Teste: J = JVM, I = inst
 
 **Exposição** (T16, T17, T22)
 - R23. Bloqueado: DEVE responder só com `FillResponse.setAuthentication`, texto fixo e idêntico, sem revelar existência ou quantidade de itens.
-- R24. Aberto: DEVE usar `Dataset.setAuthentication` (sem valor) quando houver qualquer gatilho: `Clocks.passwordRequired` verdadeiro; match fraco (R14, R15); serviço de acessibilidade de terceiros ativo (R31). Sem gatilho, dataset com valor direto, só com match exato. O `FillResponse` NÃO DEVE conter valor secreto quando exigir auth.
+- R24. Aberto: DEVE usar `Dataset.setAuthentication` (sem valor) quando houver qualquer gatilho: `Clocks.passwordRequired` verdadeiro; match fraco (R14, R15); campo web dentro de app que não é navegador (R11); serviço de acessibilidade de terceiros ativo (R31). Sem gatilho, dataset com valor direto, só com match exato. O `FillResponse` NÃO DEVE conter valor secreto quando exigir auth.
 - R25. A Activity de autenticação DEVE reutilizar `LockScreen`, `BiometricUnlocker`, `PlatformHardening`, backoff e `Clocks.passwordRequired`, e DEVE reavaliar a identidade do pedinte antes de devolver o resultado (TOCTOU) [04 §1.2].
 - R26. A apresentação DEVE mostrar só título e usuário; NÃO DEVE existir índice em claro (domínios, pacotes, títulos, contagens, HMAC).
 - R27. Sugestões inline DEVEM vir desligadas por padrão (opt-in nos Ajustes).
@@ -208,7 +209,7 @@ Tabela de [04 §7] com as correções de [04 V]. Coluna Teste: J = JVM, I = inst
 
 **Higiene** (T13, T15, T20, T21)
 - R32. NÃO DEVE haver `Log`/`println` nem valor de `AssistStructure`, `AutofillValue`, usuário, senha, pacote, domínio ou id de item em log, exceção ou Toast.
-- R33. NÃO DEVE haver segredo em `clientState`, extras de Intent ou Toast. `clientState` leva só ids de campo e marcador de sessão (e o usuário digitado só se S9 provar que não chega pelos `FillContext`; nunca a senha).
+- R33. NÃO DEVE haver segredo em `clientState`, extras de Intent ou Toast. Extras de Intent entre serviço e Activities só levam `mode`, `reason`, `itemId` (UUID aleatório, só com o cofre aberto) e `saveToken` (referência de uso único); a resposta bloqueada leva só `mode`. `clientState` leva só ids de campo e marcador de sessão (e o usuário digitado só se S9 provar que não chega pelos `FillContext`; nunca a senha).
 - R34. O fluxo NÃO DEVE usar clipboard nem `ClipboardGuard`.
 - R35. `PendingSaveStore` DEVE guardar em `CharArray`, TTL 120 s, zerar no lock e ao concluir; a spec NÃO promete remoção de `String` da memória.
 - R36. `allowBackup=false`, `dataExtractionRules` e a ausência de `INTERNET` da v1 DEVEM permanecer.
@@ -250,7 +251,8 @@ Ordem (primeira que casa vence): (1) `autofillHints` (`username`, `emailAddress`
 |---|---|
 | pacote == `applicationId`, compat, nada reconhecível, `NoVault` | `onSuccess(null)` |
 | `Locked` | `setAuthentication` genérico (R23) |
-| `Unlocked`, 0 matches | `setAuthentication` para "Escolher no Cofre" só em pedido manual (`FLAG_MANUAL_REQUEST`); senão `null` |
+| `Unlocked`, 0 matches | `setAuthentication` para "Escolher no Cofre" só em pedido manual (`FLAG_MANUAL_REQUEST`); senão `FillResponse` só com `SaveInfo` se o formulário for de login ou cadastro (R37), senão `null` |
+| `Locked`, S8 falhou | `FillResponse` com um `Dataset` genérico autenticado mais `SaveInfo` (fallback do plano); texto e extras idênticos |
 | `Unlocked`, match exato, sem gatilho | `Dataset` com valor (R24) |
 | `Unlocked`, match exato com gatilho / match fraco | `Dataset.setAuthentication` sem valor |
 
@@ -276,6 +278,7 @@ v1.0.0 não abre corpo v2 (falha fechada, nada apagado). Reinstalar a v1 sobre a
 - HTTP: "Esta página não usa HTTPS. Suas credenciais podem ser interceptadas. Preencher mesmo assim?"
 - Certificado mudou: "A assinatura deste app mudou." / "Salva: AB:CD:… (primeiros e últimos bytes)" / "Atual: EF:01:…" / "Só confirme se você atualizou o app por uma fonte confiável." Botão **"Confiar na nova assinatura"** (habilita após 1 s).
 - Acessibilidade: "Um serviço de acessibilidade de terceiros está ativo (<nome>). Ele pode ler o que for preenchido. Preencher mesmo assim?" Botões "Preencher" / "Cancelar".
+- WebView em app: "Este formulário é uma página web (<domínio em ASCII>) dentro do app <rótulo>. Preencher mesmo assim?" Botões "Preencher" / "Cancelar".
 - Salvar: título **"Salvar no Cofre?"**; linhas App/Site, Usuário, Senha "••••••••• (N caracteres)"; botões **"Salvar como novo item"** (padrão), **"Atualizar item existente…"** (só se houver item com o mesmo vínculo e usuário), "Cancelar". Atualizar: "Senha atual ••••••••• (12) → nova ••••••••• (16)", botão "Atualizar senha" (exige desbloqueio).
 - Ajustes > "Preenchimento automático": estado "Ativo" / "Inativo" / "Outro serviço ativo: <nome>"; botão **"Ativar preenchimento automático"**; "No Chrome: Configurações > Serviços de preenchimento automático > Preencher usando outro serviço, e reinicie o Chrome."; interruptor "Sugestões no teclado (experimental)" desligado; diagnóstico: "Serviço do Cofre ativo: sim/não", "Outro serviço ativo: nenhum/<nome>", "Navegadores reconhecidos instalados: …".
 - Tela do item: seção "Preenchimento automático" com "Apps vinculados", "Sites vinculados", "Adicionar site", "Sugerir a partir da URL".
@@ -292,14 +295,14 @@ Metas de desempenho: `onFillRequest` responde bem abaixo do timeout medido em S5
 
 | Id | Pergunta (origem) | Aceite |
 |---|---|---|
-| S1 | `getActivityComponent()` reflete o app real? [04 V#1] | App `spiketarget` com cert B e pacote X; app impostor com nome parecido tenta `setWebDomain`/ViewStructure forjado; o serviço lê sempre o pacote da Activity real. Se o valor puder ser forjado: R1 vira "NÃO USAR" e o design pára para decisão do controller |
-| S2 | `getPackageInfo` do serviço sem `QUERY_ALL_PACKAGES` [04 V#3] | `getPackageInfo(pkg, GET_SIGNING_CERTIFICATES)` do pacote que está pedindo funciona em Android 15/16; senão registrar Ruling (`<queries>` ou `QUERY_ALL_PACKAGES`: decisão do controller) |
+| S1 | `getActivityComponent()` reflete o app real? [04 V#1] | App `spiketarget` com cert B e pacote X; app impostor com nome parecido tenta `setWebDomain`/ViewStructure forjado; o serviço lê sempre o pacote da Activity real. Vale o teste e, quando acessível, a leitura do AOSP (`Session.java`). Se o valor puder ser forjado: R1 vira "NÃO USAR" e a v2 segue o caminho "v2 sem autofill" da tabela de decisões do plano (só a Task 1 vira release) |
+| S2 | `getPackageInfo` do serviço sem `QUERY_ALL_PACKAGES` [04 V#3] | `getPackageInfo(pkg, GET_SIGNING_CERTIFICATES)` do pacote que está pedindo funciona em Android 15/16; senão aplica-se a tabela do plano: `<queries>` com intent de launcher mais navegadores e, se ainda falhar, `QUERY_ALL_PACKAGES` (decisão já tomada, com Ruling no ledger) |
 | S3 | Activity de auth abre pelo `IntentSender` (BAL) [04 V#14, 01 §11] | Abre sobre o app alvo no Android do POCO (15 e 16 se houver), com e sem `allowCrossUidActivitySwitchFromBelow` |
 | S4 | `FLAG_MUTABLE` necessário? [04 V#13] | Teste com `FLAG_IMMUTABLE` falha e com `FLAG_MUTABLE` passa (ou ambos passam); fixa a flag da Task 9 |
 | S5 | Timeout de `onFillRequest`/`onSaveRequest` [01 §2] | Serviço que atrasa a resposta em passos de 1 s até o sistema descartar; registra o valor |
 | S6 | Caminho no HyperOS, intent, bateria/autostart [01 §13, 05 §5] | Texto exato do caminho; `ACTION_REQUEST_SET_AUTOFILL_SERVICE` funciona e retorna `RESULT_OK`; serviço continua respondendo após 30 min e após force-stop do app |
 | S7 | Inline no Gboard; respostas rápidas descartadas [01 §6, 05 §3] | Sugestão inline aparece; medir se resposta < 500 ms é descartada. Se inline não aparecer, a Task 12 é cancelada por Ruling |
-| S8 | `setSaveInfo` + `setAuthentication` na mesma resposta [01 §5] | Aceito e o pop-up "Salvar" aparece depois do preenchimento manual; senão `SaveInfo` só vem na resposta da Activity |
+| S8 | `setSaveInfo` + `setAuthentication` na mesma resposta [01 §5] | Aceito e o pop-up "Salvar" aparece depois do preenchimento manual; senão a resposta bloqueada usa `Dataset` genérico autenticado mais `SaveInfo` (fallback do plano; `SaveInfo` só na resposta da Activity NÃO é aceitável, pois site novo digitado à mão nunca dispararia o salvar) |
 | S9 | Usuário da tela 1 chega nos `FillContext` com `FLAG_DELAY_SAVE`? [01 §7] | `onSaveRequest` lê o usuário da tela 1; senão `clientState` leva o usuário (R33) |
 | S10 | `Dataset.Builder(RemoteViews)` legado renderiza no target 37 [01 §4] | Dataset e auth aparecem e preenchem em Android 15/16; senão usar `Presentations` (API 33+) com ramo |
 | S11 | `noHistory`+`excludeFromRecents`+`taskAffinity=""` com `BiometricPrompt` [04 §4.8] | A Activity sobrevive ao prompt e ao rotacionar; senão tirar `noHistory` (Ruling) |
@@ -320,7 +323,7 @@ Pré-requisito: o teste de 30 min no POCO X7 Pro (S13): um provedor de terceiros
 
 ## 15. Riscos e itens a confirmar
 
-1. S1/S2 podem invalidar premissas (identidade forjável ou sem visibilidade de pacote): o plano pára e volta ao controller.
+1. S1/S2/S3 podem invalidar premissas (identidade forjável, sem visibilidade de pacote, Activity de auth que não abre). Cada resultado tem decisão pré-tomada na tabela "Decisões pré-tomadas do spike" do plano; só S1 FAIL e S3 sem saída levam ao caminho "v2 sem autofill" (Task 1 como v1.0.1), sem pedir decisão.
 2. HyperOS: bateria/autostart pode matar o serviço; caminho de ativação desconhecido até S6.
 3. Chrome sem o toggle ligado não chama o Cofre (causa nº 1 de "não funciona"); só instrução, sem detecção.
 4. D8a (domínio derivado da `url`): decisão de usabilidade a confirmar pelo dono.
