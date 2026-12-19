@@ -168,7 +168,7 @@ class BiometricUnlocker(
                         .setTitle(title)
                         .setNegativeButtonText("Usar senha")
                         .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                        .setConfirmationRequired(false)
+                        .setConfirmationRequired(true)
                         .build()
                 bp.authenticate(info, BiometricPrompt.CryptoObject(cipher))
                 cont.invokeOnCancellation { bp.cancelAuthentication() }
