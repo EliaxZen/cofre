@@ -45,9 +45,40 @@ import kotlinx.coroutines.launch
 
 internal const val WRONG_PASSWORD_MESSAGE = "Senha incorreta ou arquivo danificado"
 
+internal fun bioAllowed(
+    biometricEnabled: Boolean,
+    available: Boolean,
+    passwordRequired: Boolean,
+): Boolean = biometricEnabled && available && !passwordRequired
+
+internal sealed interface LockUi {
+    data object Success : LockUi
+
+    data class Error(
+        val retryInMs: Long,
+    ) : LockUi
+
+    data class Wait(
+        val retryInMs: Long,
+    ) : LockUi
+
+    /** Wrong(0) is also what a lost lock() race returns: only a counted failure is a wrong password. */
+    data object Quiet : LockUi
+
+    data object Damaged : LockUi
+}
+
+internal fun mapUnlock(r: UnlockResult): LockUi =
+    when (r) {
+        UnlockResult.Ok -> LockUi.Success
+        UnlockResult.Damaged -> LockUi.Damaged
+        is UnlockResult.Wait -> LockUi.Wait(r.retryInMs)
+        is UnlockResult.Wrong -> if (r.retryInMs > 0) LockUi.Error(r.retryInMs) else LockUi.Quiet
+    }
+
 /** Elapsed-clock instant when the current backoff ends, or 0 when none is known to be running. */
 private fun backoffEnd(graph: AppGraph): Long {
-    val s = graph.security.read()
+    val s = graph.securitySnapshot()
     val delayMs = Backoff.delayMs(s.failures)
     val last = s.lastFailureElapsedMs ?: return 0L
     val sameBoot = s.lastFailureBootCount == graph.clocks.bootCount()
@@ -58,6 +89,7 @@ private fun backoffEnd(graph: AppGraph): Long {
 fun LockScreen(
     graph: AppGraph,
     unlocker: BiometricUnlocker,
+    bioTitle: String = "Desbloquear o Cofre",
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -71,14 +103,19 @@ fun LockScreen(
     var waitEnd by remember { mutableLongStateOf(backoffEnd(graph)) }
     var remainingMs by remember { mutableLongStateOf(0L) }
 
-    fun bioAllowed(): Boolean {
-        val s = graph.security.read()
-        return s.biometricEnabled && unlocker.isAvailable() && !graph.clocks.passwordRequired(s)
+    fun bioAllowedNow(): Boolean {
+        val s = graph.securitySnapshot()
+        return bioAllowed(s.biometricEnabled, unlocker.isAvailable(), graph.clocks.passwordRequired(s))
     }
 
-    var bioReady by remember { mutableStateOf(bioAllowed()) }
+    var bioReady by remember { mutableStateOf(bioAllowedNow()) }
     // The screen can stay composed for days: re-check the reboot / 72 h rule whenever the app comes back.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bioReady = bioAllowed() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        scope.launch {
+            graph.refreshSecurity()
+            bioReady = bioAllowedNow()
+        }
+    }
     val accessibilityRisk = remember { PlatformHardening.thirdPartyAccessibilityActive(context) }
 
     DisposableEffect(Unit) { onDispose { pw.fill('\u0000') } }
@@ -93,12 +130,12 @@ fun LockScreen(
 
     fun unlockWithBiometrics() {
         if (bioBusy) return
-        bioReady = bioAllowed()
+        bioReady = bioAllowedNow()
         if (!bioReady) return
         bioBusy = true
         graph.autoLock.suspendFor {
             try {
-                val vk = unlocker.unlock() ?: return@suspendFor
+                val vk = unlocker.unlock(bioTitle) ?: return@suspendFor
                 try {
                     graph.repo.unlockWithKey(vk)
                 } catch (e: CancellationException) {
@@ -116,7 +153,12 @@ fun LockScreen(
         }
     }
 
-    LaunchedEffect(Unit) { if (bioReady) unlockWithBiometrics() }
+    LaunchedEffect(Unit) {
+        graph.refreshSecurity()
+        waitEnd = backoffEnd(graph)
+        bioReady = bioAllowedNow()
+        if (bioReady) unlockWithBiometrics()
+    }
 
     fun submit() {
         if (busy || pw.isEmpty() || remainingMs > 0) return
@@ -126,24 +168,28 @@ fun LockScreen(
         error = false
         damaged = false
         failed = false
-        val failuresBefore = graph.security.read().failures
+        val failuresBefore = graph.securitySnapshot().failures
         scope.launch {
             try {
-                when (val r = graph.repo.unlock(attempt)) {
-                    UnlockResult.Ok -> Unit
-                    UnlockResult.Damaged -> {
+                val r = graph.repo.unlock(attempt)
+                graph.refreshSecurity()
+                when (val ui = mapUnlock(r)) {
+                    LockUi.Success -> Unit
+                    LockUi.Damaged -> {
                         damaged = true
                         Haptics.reject(view)
                     }
-                    is UnlockResult.Wait -> waitEnd = graph.clocks.elapsedMs() + r.retryInMs
-                    is UnlockResult.Wrong -> {
-                        // Wrong(0) is also what a lost lock() race returns; only a counted failure is a wrong password.
-                        if (r.retryInMs > 0 || graph.security.read().failures > failuresBefore) {
+                    is LockUi.Wait -> waitEnd = graph.clocks.elapsedMs() + ui.retryInMs
+                    is LockUi.Error -> {
+                        error = true
+                        Haptics.reject(view)
+                        waitEnd = graph.clocks.elapsedMs() + ui.retryInMs
+                    }
+                    LockUi.Quiet ->
+                        if (graph.securitySnapshot().failures > failuresBefore) {
                             error = true
                             Haptics.reject(view)
                         }
-                        if (r.retryInMs > 0) waitEnd = graph.clocks.elapsedMs() + r.retryInMs
-                    }
                 }
             } catch (e: CancellationException) {
                 throw e

@@ -66,11 +66,11 @@ internal class BioVault(
         }
 
     /** Returns the vault key (caller wipes it) or null on cancel, failure or invalidation. */
-    suspend fun unlock(): ByteArray? {
+    suspend fun unlock(title: String = "Desbloquear o Cofre"): ByteArray? {
         if (!file.exists()) return null
         return try {
             val (iv, ct) = BioBlob.decode(file.readBytes()) ?: return disableAndNull()
-            val cipher = auth(key.decryptCipher(iv), "Desbloquear o Cofre") ?: return null
+            val cipher = auth(key.decryptCipher(iv), title) ?: return null
             cipher.doFinal(ct)
         } catch (e: CancellationException) {
             throw e
@@ -113,7 +113,7 @@ class BiometricUnlocker(
     suspend fun enable(vk: ByteArray): Boolean = vault.enable(vk)
 
     /** Returns the vault key (caller wipes it) or null. */
-    suspend fun unlock(): ByteArray? = vault.unlock()
+    suspend fun unlock(title: String = "Desbloquear o Cofre"): ByteArray? = vault.unlock(title)
 
     fun disable() = vault.disable()
 
