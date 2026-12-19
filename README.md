@@ -65,7 +65,18 @@ Se o fingerprint mudar numa versão futura, não instale.
 
 Metas: abertura a frio abaixo de 1 s, desbloqueio abaixo de 1 s, 60 a 120 fps sem quedas. O Argon2id é calibrado para 500 a 800 ms no aparelho.
 
-> Números medidos: PENDENTE, a preencher depois das medições no aparelho (aparelho, versão do Android, abertura a frio, desbloqueio, parâmetros do Argon2id).
+Medido em um POCO X7 Pro (Android 17, tela de até 120 Hz), com o release assinado com a chave de debug e um cofre de 500 itens:
+
+| Medida | Meta | Resultado |
+| --- | --- | --- |
+| Abertura a frio (`am start -W -S`, 5 vezes) | < 1 s | mediana 235 ms (223 a 583 ms) com o Baseline Profile compilado; 264 ms (225 a 377 ms) sem compilar |
+| Desbloqueio por senha, 500 itens | < 1 s | 767 a 880 ms em 5 medições (Argon2id 724 a 808 ms, t = 14) |
+| Quadros com jank na rolagem da lista (`dumpsys gfxinfo`) | < 1 % | **não atingida**: 0,74 a 1,33 % (mediana 1,28 % em 5 execuções), 99º percentil de 13 ms |
+| Taxa de atualização | máxima da tela | 120 Hz ativos com o app em primeiro plano |
+
+Biblioteca do Argon2id: a escolha seguiu o critério do projeto (maior `t` em até 800 ms, m = 64 MiB, p = 1, mediana de 5 execuções neste aparelho). O argon2kt 1.6.0 (nativo) chega a t = 10 em 610 ms. O BouncyCastle 1.87 (Java puro) passa de 800 ms já em t = 2 (752 ms em t = 2, 1093 ms em t = 3). Por isso o app usa o argon2kt. O BouncyCastle ficou só nos testes, como referência: o vetor do RFC 9106 roda na JVM com ele, e os testes instrumentados conferem que o argon2kt dá o mesmo resultado, inclusive no vetor do `phc-winner-argon2`.
+
+O `t` é calibrado ao criar o cofre, para ficar no meio da janela de 500 a 800 ms, e fica gravado no cabeçalho. Para repetir o benchmark: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.eliaxzen.cofre.perf.Argon2BenchmarkTest`. O Baseline Profile fica em `app/src/release/generated/baselineProfiles`; para regerar, com o aparelho conectado e desbloqueado: `./gradlew :app:generateReleaseBaselineProfile`.
 
 ## Compilar
 
@@ -81,7 +92,7 @@ Requisitos: JDK 17 e Android SDK (compileSdk 37). O wrapper do Gradle baixa o Gr
 As dependências são verificadas: `gradle/verification-metadata.xml` guarda o SHA-256 de cada artefato e os `*.lockfile` travam as versões resolvidas. Se uma dependência não bate, o build falha. Para atualizar uma dependência, regenere os dois e revise o diff. Os PRs do Dependabot falham na verificação até que `verification-metadata.xml` e os lockfiles sejam regenerados com esse mesmo comando:
 
 ```
-./gradlew --write-locks --write-verification-metadata sha256 help assembleRelease testDebugUnitTest lint ktlintCheck assembleDebug assembleDebugAndroidTest :app:dependencies
+./gradlew --write-locks --write-verification-metadata sha256 help assembleRelease testDebugUnitTest lint ktlintCheck assembleDebug assembleDebugAndroidTest :baselineprofile:assemble :app:assembleBenchmarkRelease :app:assembleNonMinifiedRelease :app:dependencies
 ```
 
 ## Como as releases funcionam

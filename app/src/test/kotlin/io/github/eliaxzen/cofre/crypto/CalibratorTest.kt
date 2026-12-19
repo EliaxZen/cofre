@@ -20,7 +20,7 @@ class CalibratorTest {
     @Test
     fun `calibrator raises t when fast`() {
         val p = run(100)
-        assertEquals(8, p.iterations)
+        assertEquals(6, p.iterations)
         assertEquals(65536, p.memoryKiB)
         assertEquals(1, p.parallelism)
     }

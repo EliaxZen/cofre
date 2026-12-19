@@ -15,8 +15,10 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.eliaxzen.cofre.security.BiometricUnlocker
 import io.github.eliaxzen.cofre.security.PlatformHardening
 import io.github.eliaxzen.cofre.ui.AppNav
+import io.github.eliaxzen.cofre.ui.DisplayModes
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreTheme
+import io.github.eliaxzen.cofre.ui.toInfo
 
 class MainActivity : FragmentActivity() {
     private val graph get() = (application as CofreApp).graph
@@ -32,6 +34,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PlatformHardening.apply(this)
+        requestHighestRefreshRate()
         enableEdgeToEdge()
         ProcessLifecycleOwner.get().lifecycle.addObserver(processObserver)
         val unlocker = BiometricUnlocker(this, graph.biometricKey, graph.dir)
@@ -40,6 +43,12 @@ class MainActivity : FragmentActivity() {
                 Box(Modifier.fillMaxSize().background(CofreColors.Background)) { AppNav(graph, unlocker) }
             }
         }
+    }
+
+    private fun requestHighestRefreshRate() {
+        val d = display ?: return
+        val id = DisplayModes.bestModeId(d.supportedModes.map { it.toInfo() }, d.mode.toInfo()) ?: return
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = id }
     }
 
     override fun onDestroy() {

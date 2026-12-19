@@ -39,8 +39,8 @@ class VaultCodecTest {
 
     @Test
     fun `roundtrip with password returns same plaintext and vk`() {
-        val file = build(Argon2idKdf)
-        val o = VaultCodec.openWithPassword(file, pw, Argon2idKdf)
+        val file = build(ReferenceArgon2idKdf)
+        val o = VaultCodec.openWithPassword(file, pw, ReferenceArgon2idKdf)
         assertArrayEquals(plain, o.plaintext)
         assertArrayEquals(vk, o.vk)
     }

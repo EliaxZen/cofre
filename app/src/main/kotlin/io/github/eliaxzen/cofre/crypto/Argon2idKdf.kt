@@ -1,35 +1,28 @@
 package io.github.eliaxzen.cofre.crypto
 
-import org.bouncycastle.crypto.generators.Argon2BytesGenerator
-import org.bouncycastle.crypto.params.Argon2Parameters
+import com.lambdapioneer.argon2kt.Argon2Kt
+import com.lambdapioneer.argon2kt.Argon2Mode
 
+/**
+ * Argon2id v1.3 via the native argon2kt library (about 5x faster than the pure-Java BouncyCastle on the target
+ * device, see the README benchmark). Needs the JNI library, so JVM tests use the BouncyCastle reference in src/test.
+ */
 object Argon2idKdf : Kdf {
+    private val argon2 by lazy { Argon2Kt() }
+
     override fun derive(
         password: ByteArray,
         salt: ByteArray,
         params: KdfParams,
-    ): ByteArray = raw(password, salt, params, null, null, 32)
-
-    internal fun raw(
-        password: ByteArray,
-        salt: ByteArray,
-        params: KdfParams,
-        secret: ByteArray?,
-        ad: ByteArray?,
-        outLen: Int,
-    ): ByteArray {
-        val b =
-            Argon2Parameters
-                .Builder(Argon2Parameters.ARGON2_id)
-                .withVersion(Argon2Parameters.ARGON2_VERSION_13)
-                .withMemoryAsKB(params.memoryKiB)
-                .withIterations(params.iterations)
-                .withParallelism(params.parallelism)
-                .withSalt(salt)
-        if (secret != null) b.withSecret(secret)
-        if (ad != null) b.withAdditional(ad)
-        val out = ByteArray(outLen)
-        Argon2BytesGenerator().apply { init(b.build()) }.generateBytes(password, out)
-        return out
-    }
+    ): ByteArray =
+        argon2
+            .hash(
+                Argon2Mode.ARGON2_ID,
+                password,
+                salt,
+                tCostInIterations = params.iterations,
+                mCostInKibibyte = params.memoryKiB,
+                parallelism = params.parallelism,
+                hashLengthInBytes = 32,
+            ).rawHashAsByteArray()
 }
