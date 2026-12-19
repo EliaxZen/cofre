@@ -12,18 +12,14 @@ fi
 
 fail=0
 perms="$("$aapt2" dump permissions "$apk")"  # capture first: fail closed if aapt2 errors
+grep -q '^package:' <<<"$perms" || { echo "FAIL: unexpected aapt2 permissions output" >&2; exit 1; }
 if grep -q 'android.permission.INTERNET' <<<"$perms"; then
   echo "FAIL: APK requests android.permission.INTERNET" >&2; fail=1
 fi
 
 tree="$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")"
 [ -n "$tree" ] || { echo "FAIL: empty manifest dump" >&2; exit 1; }
-bad="$(awk '
-  function flush() { if (cur != "" && isexp == "true" && name !~ /(^|\.)MainActivity$/ && name != "androidx.profileinstaller.ProfileInstallReceiver") print cur " " name; cur=""; name=""; isexp="" }
-  /^ *E: / { flush(); if ($2 ~ /^(activity|activity-alias|service|receiver|provider)$/) cur=$2; next }
-  cur != "" && /:name\(/     { match($0, /="[^"]*"/); name=substr($0, RSTART+2, RLENGTH-3) }
-  cur != "" && /:exported\(/ { isexp = ($0 ~ /=true$/ || $0 ~ /=\(type 0x12\)0xffffffff/) ? "true" : "false" }
-  END { flush() }' <<<"$tree")"
+bad="$(awk -f "$(dirname "$0")/check-exported.awk" <<<"$tree")" || { echo "FAIL: unexpected manifest dump" >&2; exit 1; }
 if [ -n "$bad" ]; then
   echo "FAIL: unexpected exported components:" >&2; echo "$bad" >&2; fail=1
 fi
