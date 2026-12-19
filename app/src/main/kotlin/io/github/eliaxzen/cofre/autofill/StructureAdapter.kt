@@ -104,6 +104,8 @@ class StructureAdapter(
             assistBlocked = node.isAssistBlocked,
             focused = node.isFocused,
             origin = domain,
+            width = node.width,
+            height = node.height,
         )
     }
 

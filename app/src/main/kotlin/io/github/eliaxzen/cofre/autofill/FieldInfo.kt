@@ -19,6 +19,8 @@ data class FieldInfo(
     val assistBlocked: Boolean = false,
     val focused: Boolean = false,
     val origin: String? = null,
+    val width: Int = 1,
+    val height: Int = 1,
 ) {
     companion object {
         const val TYPE_TEXT = 0x1

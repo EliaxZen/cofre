@@ -43,6 +43,15 @@ class FormParserTest {
     }
 
     @Test
+    fun noDeTamanhoZeroEDescartado() {
+        val honeypot = f(2, "Senha").copy(width = 0)
+        assertNull(FormParser.parse(listOf(honeypot)))
+        assertNull(FormParser.parse(listOf(f(2, "Senha").copy(height = 0))))
+        val p = FormParser.parse(listOf(f(1, "Usuário"), honeypot, f(3, "Senha")))!!
+        assertEquals(3, p.passwordId)
+    }
+
+    @Test
     fun soSenha() {
         val p = FormParser.parse(listOf(f(2, "Senha")))!!
         assertNull(p.usernameId)
