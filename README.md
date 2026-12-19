@@ -70,13 +70,13 @@ Medido em um POCO X7 Pro (Android 17, tela de até 120 Hz), com o release assina
 | Medida | Meta | Resultado |
 | --- | --- | --- |
 | Abertura a frio (`am start -W -S`, 5 vezes) | < 1 s | mediana 235 ms (223 a 583 ms) com o Baseline Profile compilado; 264 ms (225 a 377 ms) sem compilar |
-| Desbloqueio por senha, 500 itens | < 1 s | 767 a 880 ms em 5 medições (Argon2id 724 a 808 ms, t = 14) |
-| Quadros com jank na rolagem da lista (`dumpsys gfxinfo`) | < 1 % | **não atingida**: 0,74 a 1,33 % (mediana 1,28 % em 5 execuções), 99º percentil de 13 ms |
+| Desbloqueio por senha, 500 itens | < 1 s | 698 a 810 ms em 6 medições (Argon2id 667 a 740 ms, t = 13) |
+| Quadros com jank na rolagem da lista (`dumpsys gfxinfo`) | < 1 % | mediana 0,83 % em 5 execuções (0,59 a 1,08 %), 99º percentil de 13 ms. Uma execução ficou acima de 1 %: o ruído entre execuções é de cerca de 0,5 ponto percentual |
 | Taxa de atualização | máxima da tela | 120 Hz ativos com o app em primeiro plano |
 
 Biblioteca do Argon2id: a escolha seguiu o critério do projeto (maior `t` em até 800 ms, m = 64 MiB, p = 1, mediana de 5 execuções neste aparelho). O argon2kt 1.6.0 (nativo) chega a t = 10 em 610 ms. O BouncyCastle 1.87 (Java puro) passa de 800 ms já em t = 2 (752 ms em t = 2, 1093 ms em t = 3). Por isso o app usa o argon2kt. O BouncyCastle ficou só nos testes, como referência: o vetor do RFC 9106 roda na JVM com ele, e os testes instrumentados conferem que o argon2kt dá o mesmo resultado, inclusive no vetor do `phc-winner-argon2`.
 
-O `t` é calibrado ao criar o cofre, para ficar no meio da janela de 500 a 800 ms, e fica gravado no cabeçalho. Para repetir o benchmark: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.eliaxzen.cofre.perf.Argon2BenchmarkTest`. O Baseline Profile fica em `app/src/release/generated/baselineProfiles`; para regerar, com o aparelho conectado e desbloqueado: `./gradlew :app:generateReleaseBaselineProfile`.
+O `t` é calibrado ao criar o cofre: duas medições em t = 4, vale a mais lenta, e o alvo é 600 ms (um terço da janela de 500 a 800 ms), porque a CPU varia cerca de 30 % entre a medição e o desbloqueio. No aparelho isso deu t = 13 e uma derivação de 667 a 740 ms. O `t` fica gravado no cabeçalho. Jank: tirar o blur (Haze) da barra deu mediana 0,69 % (3 execuções) e limitar a renderização a 60 fps deu 0,55 a 2,25 %, ou seja, nem o blur nem a taxa explicam a variação; o que aparece é ruído da medição com `adb input swipe`. Para repetir o benchmark: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.eliaxzen.cofre.perf.Argon2BenchmarkTest`. O Baseline Profile fica em `app/src/release/generated/baselineProfiles`; para regerar, com o aparelho conectado e desbloqueado: `./gradlew :app:generateReleaseBaselineProfile`.
 
 ## Compilar
 

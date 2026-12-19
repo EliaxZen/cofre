@@ -8,9 +8,10 @@ object Calibrator {
     private const val SAMPLE_T = 4
 
     /**
-     * Time is linear in t: measure at t=4, then pick the largest t predicted to stay within the middle of targetMs.
-     * The sample and the later unlock run at different CPU frequencies (+-30% seen on the device), so the middle
-     * keeps both ends of the window.
+     * Time is linear in t: time two runs at t=4, take the slower, and pick the largest t predicted to fit in
+     * first + (last - first) / 3 of targetMs (600 ms for 500..800). The sample and the later unlock run at different
+     * CPU frequencies (+-30% seen on the device); aiming below the middle keeps the real derivation under the 800 ms
+     * end of the window with margin.
      */
     fun calibrate(
         kdf: Kdf,
@@ -20,12 +21,15 @@ object Calibrator {
         val pw = ByteArray(16) { 0x61 }
         val salt = ByteArray(16)
         kdf.derive(pw, salt, KdfParams(MEMORY_KIB, 1, 1)).fill(0) // untimed JIT warm-up
-        val start = clock()
-        kdf.derive(pw, salt, KdfParams(MEMORY_KIB, SAMPLE_T, 1)).fill(0)
-        val perT = (clock() - start) / SAMPLE_T
+        var worst = 0L
+        repeat(2) {
+            val start = clock()
+            kdf.derive(pw, salt, KdfParams(MEMORY_KIB, SAMPLE_T, 1)).fill(0)
+            worst = maxOf(worst, (clock() - start) / SAMPLE_T)
+        }
         pw.fill(0)
-        val mid = (targetMs.first + targetMs.last) / 2
-        val t = if (perT <= 0) 20 else (mid * 1_000_000 / perT).toInt()
+        val aim = targetMs.first + (targetMs.last - targetMs.first) / 3
+        val t = if (worst <= 0) 20 else (aim * 1_000_000 / worst).toInt()
         return KdfParams(MEMORY_KIB, t.coerceIn(MIN_T, 20), 1)
     }
 }

@@ -25,7 +25,7 @@ class BaselineProfileGenerator {
             startActivityAndWait()
             val pw = device.wait(Until.findObject(By.desc("Senha mestra")), TIMEOUT)
             pw.click()
-            device.executeShellCommand("input text $TEST_PASSWORD") // the Compose field is not an editable node for setText
+            device.executeShellCommand("input text $testPassword") // the Compose field is not an editable node for setText
             device.findObject(By.text("Desbloquear")).click()
             device.wait(Until.hasObject(By.desc("Novo item")), TIMEOUT)
             val x = device.displayWidth / 2
@@ -47,16 +47,16 @@ class BaselineProfileGenerator {
     private fun androidx.benchmark.macro.MacrobenchmarkScope.seed() {
         device.executeShellCommand("pm clear $PACKAGE")
         device.executeShellCommand(
-            "am broadcast -W -a io.github.eliaxzen.cofre.perfseed.SEED -n $PACKAGE/.perfseed.PerfSeedReceiver --es pw $TEST_PASSWORD --ei n 60",
+            "am broadcast -W -a io.github.eliaxzen.cofre.perfseed.SEED -n $PACKAGE/.perfseed.PerfSeedReceiver --es pw $testPassword --ei n 60",
         )
         killProcess()
     }
 
+    // Random per run: the throwaway vault never shares a password with anything, and none lives in the repo.
+    private val testPassword = List(24) { ('a'..'z') + ('A'..'Z') + ('0'..'9') }.joinToString("") { it.random().toString() }
+
     private companion object {
         const val PACKAGE = "io.github.eliaxzen.cofre"
         const val TIMEOUT = 15_000L
-
-        // Throwaway vault in a perf-only build; not a secret.
-        const val TEST_PASSWORD = "Qv7mT2kLp9zXw4Rb8Ny3"
     }
 }
