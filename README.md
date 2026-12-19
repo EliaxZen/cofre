@@ -10,7 +10,7 @@ Cofre é um app caseiro e **não passou por auditoria externa**, ao contrário d
 
 | Ameaça | Coberta? | O que o app faz |
 |---|---|---|
-| Celular roubado ou perdido | Sim | Cofre cifrado (Argon2id com 64 MiB ou mais, depois AES-256-GCM). Bloqueio ao sair do app e por inatividade. Senha mestra após reiniciar e a cada 72 h. Depois de 3 senhas erradas seguidas, espera de 30 s que dobra a cada erro, até 15 min. `allowBackup=false`. Digital opcional: a chave do cofre (aleatória, 256 bits) fica embrulhada por uma chave do Android Keystore (StrongBox quando o aparelho tem, senão TEE) que exige biometria e é invalidada se uma nova digital for cadastrada. A senha mestra continua obrigatória após reiniciar e a cada 72 h. O AES-256-GCM usa um nonce novo a cada gravação. |
+| Celular roubado ou perdido | Sim | Cofre cifrado (Argon2id com 64 MiB ou mais, depois AES-256-GCM). Bloqueio ao sair do app e por inatividade. Senha mestra após reiniciar e a cada 72 h. As 3 primeiras senhas erradas seguidas não têm espera; a partir da 4ª, espera de 30 s que dobra a cada erro, até 15 min. `allowBackup=false`. Digital opcional: a chave do cofre (aleatória, 256 bits) fica embrulhada por uma chave do Android Keystore (StrongBox quando o aparelho tem, senão TEE) que exige biometria e é invalidada se uma nova digital for cadastrada. A senha mestra continua obrigatória após reiniciar e a cada 72 h. O AES-256-GCM usa um nonce novo a cada gravação. |
 | Malware no celular | Sim, sem privilégio de sistema | Dados só no sandbox do app. Área de transferência marcada como sensível e limpa em 30 s. `FLAG_SECURE`. Só a Activity launcher fica exportada (mais o receptor do Baseline Profile). |
 | Atualização maliciosa | Sim, com limite | O Android só aceita APK assinado com a mesma chave. A chave de assinatura fica só nos secrets do Environment `release` do GitHub, com aprovação manual. Actions fixadas por SHA, Dependabot, dependências do Gradle com hash verificado e travadas em lockfile. Sem atualização de código pelo ar. |
 | Alguém olhando a tela | Sim | Senhas mascaradas por padrão (revelar exige toque). `FLAG_SECURE`. Prévia em Recentes oculta. |
@@ -48,10 +48,8 @@ apksigner verify --print-certs cofre-X.Y.Z.apk
 O `SHA-256 digest` impresso deve ser igual a este:
 
 ```
-SHA-256 do certificado: PENDENTE, será publicado aqui na primeira release
+400a20882d89b917ba0ce6803c9dbc3f5b3d7e4d4a76c1b7c5623d9d2b66fd1d
 ```
-
-> Marcador provisório: o fingerprint ainda não foi publicado; ele entra aqui quando a chave de assinatura for gerada. Enquanto estiver assim, não há como conferir; não confie em um APK de origem desconhecida.
 
 Se o fingerprint mudar numa versão futura, não instale.
 
