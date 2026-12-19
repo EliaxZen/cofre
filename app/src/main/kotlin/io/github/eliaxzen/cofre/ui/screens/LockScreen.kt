@@ -135,7 +135,11 @@ fun LockScreen(
         bioBusy = true
         graph.autoLock.suspendFor {
             try {
-                val vk = unlocker.unlock(bioTitle) ?: return@suspendFor
+                val vk = unlocker.unlock(bioTitle)
+                if (vk == null) {
+                    bioReady = bioAllowedNow() // false after the key was invalidated
+                    return@suspendFor
+                }
                 try {
                     graph.repo.unlockWithKey(vk)
                 } catch (e: CancellationException) {
