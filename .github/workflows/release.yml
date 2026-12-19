@@ -47,23 +47,35 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: 'platform-tools platforms;android-37.1 build-tools;37.0.0'
-      - name: Decode keystore
-        env:
-          COFRE_KEYSTORE_B64: ${{ secrets.COFRE_KEYSTORE_B64 }}
-        run: |
-          umask 077
-          printf '%s' "$COFRE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cofre.jks"
-          echo "COFRE_KEYSTORE_PATH=$RUNNER_TEMP/cofre.jks" >> "$GITHUB_ENV"
-      - name: Test and build signed release
-        env:
-          COFRE_KEYSTORE_PASSWORD: ${{ secrets.COFRE_KEYSTORE_PASSWORD }}
-          COFRE_KEY_ALIAS: ${{ secrets.COFRE_KEY_ALIAS }}
-          COFRE_KEY_PASSWORD: ${{ secrets.COFRE_KEY_PASSWORD }}
+      # No secret is in the environment while Gradle (plugins, tests, build scripts) runs.
+      - name: Test and build unsigned release
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
-      - name: Check, verify signature, checksum
+      - name: Check unsigned APK
         run: |
           set -euo pipefail
           scripts/check-no-log.sh
+          scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk
+      # Only this step sees the keystore secrets; the .jks lives in a temp file removed on exit.
+      - name: Sign APK
+        env:
+          COFRE_KEYSTORE_B64: ${{ secrets.COFRE_KEYSTORE_B64 }}
+          COFRE_KEYSTORE_PASSWORD: ${{ secrets.COFRE_KEYSTORE_PASSWORD }}
+          COFRE_KEY_ALIAS: ${{ secrets.COFRE_KEY_ALIAS }}
+          COFRE_KEY_PASSWORD: ${{ secrets.COFRE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="$(mktemp)"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$COFRE_KEYSTORE_B64" | base64 -d > "$ks"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
+            --ks "$ks" --ks-key-alias "$COFRE_KEY_ALIAS" \
+            --ks-pass env:COFRE_KEYSTORE_PASSWORD --key-pass env:COFRE_KEY_PASSWORD \
+            --out app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Verify signature, checksum
+        run: |
+          set -euo pipefail
           apk="app/build/outputs/apk/release/app-release.apk"
           scripts/check-apk.sh "$apk"
           expected="$(tr -d '[:space:]' < .github/signing-cert-sha256.txt)"
@@ -78,6 +90,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" "cofre-$TAG.apk" "cofre-$TAG.apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
-      - name: Remove keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/cofre.jks"
