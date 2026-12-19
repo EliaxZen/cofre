@@ -40,6 +40,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eliaxzen.cofre.AppGraph
 import io.github.eliaxzen.cofre.ui.components.Haptics
+import io.github.eliaxzen.cofre.ui.components.LinksEditor
 import io.github.eliaxzen.cofre.ui.components.PrimaryButton
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.vault.VaultItem
@@ -120,6 +121,18 @@ fun DetailScreen(
             }
             if (item.url.isNotEmpty()) FieldRow("Endereço", item.url, null, null)
             if (item.notes.isNotEmpty()) SecretRow("Notas", item.notes, "notas ocultas", null, null)
+            LinksEditor(item.links, item.url) { links ->
+                scope.launch {
+                    try {
+                        graph.repo.upsert(item.copy(links = links, updatedAt = System.currentTimeMillis()))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        Haptics.reject(view)
+                        notice = "Não foi possível salvar. Tente de novo."
+                    }
+                }
+            }
             vmError?.let { Text(it, color = CofreColors.Danger) }
             PrimaryButton(if (item.favorite) "Remover dos favoritos" else "Favoritar", { vm.toggleFavorite(item) })
             PrimaryButton("Editar", { onEdit(item.id) })

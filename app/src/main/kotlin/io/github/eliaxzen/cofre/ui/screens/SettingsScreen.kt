@@ -122,6 +122,7 @@ fun SettingsScreen(
     graph: AppGraph,
     unlocker: BiometricUnlocker,
     onBack: () -> Unit,
+    onAutofill: () -> Unit,
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -410,6 +411,9 @@ fun SettingsScreen(
             onSelect = { n -> LOCK_OPTIONS.firstOrNull { it.first == n }?.let { setAutoLock(it.second) } },
         )
         TextButton(onClick = { graph.repo.lock() }) { Text("Bloquear agora", color = CofreColors.Accent) }
+
+        Section("Preenchimento automático")
+        TextButton(onClick = onAutofill) { Text("Preenchimento automático", color = CofreColors.Accent) }
 
         Section("Backup")
         Text(

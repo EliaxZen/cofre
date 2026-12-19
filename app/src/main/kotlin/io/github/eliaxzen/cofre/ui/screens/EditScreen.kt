@@ -39,6 +39,7 @@ import io.github.eliaxzen.cofre.crypto.StrengthMeter
 import io.github.eliaxzen.cofre.ui.components.CategoryChips
 import io.github.eliaxzen.cofre.ui.components.CofreTextField
 import io.github.eliaxzen.cofre.ui.components.Haptics
+import io.github.eliaxzen.cofre.ui.components.LinksEditor
 import io.github.eliaxzen.cofre.ui.components.PrimaryButton
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.vault.Category
@@ -75,6 +76,7 @@ fun EditScreen(
     var notes by remember { mutableStateOf(original?.notes.orEmpty()) }
     var category by remember { mutableStateOf(original?.category ?: Category.LOGIN) }
     var favorite by remember { mutableStateOf(original?.favorite ?: false) }
+    var links by remember { mutableStateOf(original?.links ?: ItemLinks.EMPTY) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var generator by remember { mutableStateOf(false) }
@@ -102,7 +104,7 @@ fun EditScreen(
                 favorite = favorite,
                 createdAt = original?.createdAt ?: now,
                 updatedAt = now,
-                links = original?.links ?: ItemLinks.EMPTY,
+                links = links,
             )
         scope.launch {
             try {
@@ -166,6 +168,7 @@ fun EditScreen(
             Text("Favorito", Modifier.weight(1f), color = CofreColors.TextPrimary)
             Switch(checked = favorite, onCheckedChange = null)
         }
+        LinksEditor(links, url) { links = it }
         error?.let { Text(it, color = CofreColors.Danger) }
         PrimaryButton("Salvar", ::save, enabled = !busy)
     }

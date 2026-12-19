@@ -20,6 +20,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.eliaxzen.cofre.AppGraph
 import io.github.eliaxzen.cofre.security.BiometricUnlocker
+import io.github.eliaxzen.cofre.ui.screens.AutofillSettingsScreen
 import io.github.eliaxzen.cofre.ui.screens.DetailScreen
 import io.github.eliaxzen.cofre.ui.screens.EditScreen
 import io.github.eliaxzen.cofre.ui.screens.ListScreen
@@ -37,6 +38,7 @@ object Routes {
     const val ITEM = "item/{itemId}"
     const val EDIT = "edit/{itemId}" // itemId "new" creates
     const val SETTINGS = "settings"
+    const val AUTOFILL_SETTINGS = "autofill-settings"
 }
 
 private fun VaultState.route() =
@@ -126,7 +128,8 @@ fun AppNav(
             composable(Routes.EDIT) { entry ->
                 EditScreen(graph, entry.arguments?.getString("itemId").orEmpty(), onDone = ::back)
             }
-            composable(Routes.SETTINGS) { SettingsScreen(graph, unlocker, onBack = ::back) }
+            composable(Routes.SETTINGS) { SettingsScreen(graph, unlocker, onBack = ::back, onAutofill = { go(Routes.AUTOFILL_SETTINGS) }) }
+            composable(Routes.AUTOFILL_SETTINGS) { AutofillSettingsScreen(graph, onBack = ::back) }
         }
     }
     // The vault state drives the graph: lock/wipe/import clear the whole back stack, so no item screen survives a lock.
