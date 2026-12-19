@@ -7,12 +7,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import io.github.eliaxzen.cofre.security.BiometricUnlocker
 import io.github.eliaxzen.cofre.security.PlatformHardening
 import io.github.eliaxzen.cofre.ui.AppNav
 import io.github.eliaxzen.cofre.ui.DisplayModes
+import io.github.eliaxzen.cofre.ui.components.LocalOnUserInteraction
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 import io.github.eliaxzen.cofre.ui.toInfo
@@ -28,7 +30,9 @@ class MainActivity : FragmentActivity() {
         val unlocker = BiometricUnlocker(this, graph.biometricKey, graph.dir)
         setContent {
             CofreTheme {
-                Box(Modifier.fillMaxSize().background(CofreColors.Background)) { AppNav(graph, unlocker) }
+                CompositionLocalProvider(LocalOnUserInteraction provides { graph.autoLock.onUserInteraction() }) {
+                    Box(Modifier.fillMaxSize().background(CofreColors.Background)) { AppNav(graph, unlocker) }
+                }
             }
         }
     }
