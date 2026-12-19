@@ -67,6 +67,21 @@ class SaveDecisionTest {
     }
 
     @Test
+    fun `B7 withApp replaces only the stale link of the package and keeps the twin and other packages`() {
+        val c = "c".repeat(64)
+        val d = "d".repeat(64)
+        val other = AppLink("com.outro", listOf(c))
+        val twin = AppLink("com.banco.app", listOf(d))
+        val stale = AppLink("com.banco.app", listOf(c))
+        val current = AppLink("com.banco.app", certs.sorted())
+        assertEquals(ItemLinks(apps = listOf(other, current)), SaveDecision.withApp(ItemLinks(apps = listOf(other, stale)), app))
+        assertEquals(ItemLinks(apps = listOf(current, twin)), SaveDecision.withApp(ItemLinks(apps = listOf(stale, twin)), app))
+        assertEquals(ItemLinks(apps = listOf(other, current)), SaveDecision.withApp(ItemLinks(apps = listOf(other)), app))
+        val already = ItemLinks(apps = listOf(twin, current))
+        assertEquals(already, SaveDecision.withApp(already, app))
+    }
+
+    @Test
     fun `newItem is a login with the identity links`() {
         val p = PendingSave(web, "ana".toCharArray(), "pw123".toCharArray(), 0)
         val i = SaveDecision.newItem(p, web, "banco.com", "id1", 42)

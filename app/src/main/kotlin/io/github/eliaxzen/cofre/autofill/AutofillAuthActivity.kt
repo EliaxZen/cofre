@@ -37,7 +37,6 @@ import io.github.eliaxzen.cofre.ui.components.LocalOnUserInteraction
 import io.github.eliaxzen.cofre.ui.screens.LockScreen
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreTheme
-import io.github.eliaxzen.cofre.vault.AppLink
 import io.github.eliaxzen.cofre.vault.ItemLinks
 import io.github.eliaxzen.cofre.vault.Match
 import io.github.eliaxzen.cofre.vault.MatchKind
@@ -353,13 +352,13 @@ class AutofillAuthActivity : FragmentActivity() {
         }
     }
 
-    /** App: pkg + current certs, replacing an older link of the same pkg. Web: https host only. Null = cannot be linked. */
+    /** App: pkg + current certs, replacing only the stale link of the same pkg ([SaveDecision.withApp]). Web: https host only. Null = cannot be linked. */
     private fun linkFor(
         who: Identity,
         links: ItemLinks,
     ): ItemLinks? =
         when (who) {
-            is Identity.App -> links.copy(apps = links.apps.filter { it.pkg != who.pkg } + AppLink(who.pkg, who.certs.sorted()))
+            is Identity.App -> SaveDecision.withApp(links, who)
             is Identity.Web -> if (who.scheme == "https") links.copy(domains = (links.domains + who.host).distinct()) else null
             is Identity.Denied -> null
         }

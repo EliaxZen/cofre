@@ -24,6 +24,21 @@ object SaveDecision {
         form: ParsedForm,
     ): Boolean = form.origin == null || identity is Identity.Web
 
+    /**
+     * Adds the current signing set of [who]. Only the one stale link of the same package (the one the user was shown as
+     * "old") is replaced; links of the same package with another set (Play x sideload twin, D/§4) stay.
+     */
+    fun withApp(
+        links: ItemLinks,
+        who: Identity.App,
+    ): ItemLinks {
+        val new = AppLink(who.pkg, who.certs.sorted())
+        if (new in links.apps) return links
+        val stale = links.apps.indexOfFirst { it.pkg == who.pkg }
+        val apps = if (stale < 0) links.apps + new else links.apps.toMutableList().also { it[stale] = new }
+        return links.copy(apps = apps)
+    }
+
     /** Logins with the same link and the same non-empty username: the only items "update" may offer. */
     fun existing(
         items: List<VaultItem>,
