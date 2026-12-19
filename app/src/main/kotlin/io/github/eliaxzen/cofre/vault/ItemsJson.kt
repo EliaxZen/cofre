@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object ItemsJson {
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     fun encode(items: List<VaultItem>): ByteArray {
         val arr = JSONArray()
@@ -20,7 +20,8 @@ object ItemsJson {
                     .put("category", it.category.name)
                     .put("favorite", it.favorite)
                     .put("createdAt", it.createdAt)
-                    .put("updatedAt", it.updatedAt),
+                    .put("updatedAt", it.updatedAt)
+                    .apply { if (!it.links.isEmpty) put("links", linksJson(it.links)) },
             )
         }
         return JSONObject()
@@ -32,7 +33,7 @@ object ItemsJson {
 
     fun decode(bytes: ByteArray): List<VaultItem> {
         val root = JSONObject(String(bytes, Charsets.UTF_8))
-        require(root.getInt("v") == VERSION) { "Unsupported items version" }
+        require(root.getInt("v") in 1..VERSION) { "Unsupported items version" }
         val arr = root.getJSONArray("items")
         return List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
@@ -47,7 +48,31 @@ object ItemsJson {
                 favorite = o.optBoolean("favorite"),
                 createdAt = o.optLong("createdAt"),
                 updatedAt = o.optLong("updatedAt"),
+                links = o.optJSONObject("links")?.let(::linksOf) ?: ItemLinks.EMPTY,
             )
         }
+    }
+
+    private fun linksJson(l: ItemLinks) =
+        JSONObject()
+            .put(
+                "apps",
+                JSONArray(
+                    l.apps.map { a -> JSONObject().put("pkg", a.pkg).put("certs", JSONArray(a.certs)) },
+                ),
+            ).put("domains", JSONArray(l.domains))
+
+    private fun strings(a: JSONArray?) = List(a?.length() ?: 0) { a!!.getString(it) }
+
+    private fun linksOf(o: JSONObject): ItemLinks {
+        val apps = o.optJSONArray("apps")
+        return ItemLinks(
+            apps =
+                List(apps?.length() ?: 0) {
+                    val a = apps!!.getJSONObject(it)
+                    AppLink(a.getString("pkg"), strings(a.optJSONArray("certs")))
+                },
+            domains = strings(o.optJSONArray("domains")),
+        )
     }
 }

@@ -353,8 +353,14 @@ class FileVaultRepository(
                             } finally {
                                 o.plaintext.wipe()
                             }
-                        store.write(bytes)
-                        markPasswordUnlock()
+                        var committed = false
+                        try {
+                            store.write(bytes)
+                            markPasswordUnlock()
+                            committed = true
+                        } finally {
+                            if (!committed) o.vk.wipe()
+                        }
                         if (!commit(gen, o.vk, o.header, items)) settleLocked()
                         mutableKeyChanged.tryEmit(Unit)
                         ImportResult.Ok
