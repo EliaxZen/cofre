@@ -82,7 +82,7 @@ jobs:
           [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::.github/signing-cert-sha256.txt missing or still a placeholder"; exit 1; }
           certs="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")"
           echo "$certs"
-          actual="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d '[:space:]')"
+          actual="$(printf '%s\n' "$certs" | sed -n 's/^.*Signer.*certificate SHA-256 digest: //p' | sort -u | tr -d '[:space:]')"
           [ "$actual" = "$expected" ] || { echo "::error::signer cert $actual != pinned $expected"; exit 1; }
           cp "$apk" "cofre-$TAG.apk"
           sha256sum "cofre-$TAG.apk" > "cofre-$TAG.apk.sha256"
