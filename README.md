@@ -11,7 +11,7 @@ Cofre é um app caseiro e **não passou por auditoria externa**, ao contrário d
 | Ameaça | Coberta? | O que o app faz |
 |---|---|---|
 | Celular roubado ou perdido | Sim | Cofre cifrado (Argon2id com 64 MiB ou mais, depois AES-256-GCM). Bloqueio ao sair do app e por inatividade. Senha mestra após reiniciar e a cada 72 h. As 3 primeiras senhas erradas seguidas não têm espera; a partir da 4ª, espera de 30 s que dobra a cada erro, até 15 min. `allowBackup=false`. Digital opcional: a chave do cofre (aleatória, 256 bits) fica embrulhada por uma chave do Android Keystore (StrongBox quando o aparelho tem, senão TEE) que exige biometria e é invalidada se uma nova digital for cadastrada. A senha mestra continua obrigatória após reiniciar e a cada 72 h. O AES-256-GCM usa um nonce novo a cada gravação. |
-| Malware no celular | Sim, sem privilégio de sistema | Dados só no sandbox do app. Área de transferência marcada como sensível e limpa em 30 s. `FLAG_SECURE`. Só a Activity launcher fica exportada (mais o receptor do Baseline Profile). |
+| Malware no celular | Sim, sem privilégio de sistema | Dados só no sandbox do app. Área de transferência marcada como sensível e limpa em 30 s. `FLAG_SECURE`. Ficam exportados só a Activity launcher, o `ProfileInstallReceiver` (Baseline Profile) e o `CofreAutofillService` (protegido pela permissão `BIND_AUTOFILL_SERVICE`, que só o sistema tem). |
 | Atualização maliciosa | Sim, com limite | O Android só aceita APK assinado com a mesma chave. A chave de assinatura fica só nos secrets do Environment `release` do GitHub, com aprovação manual. Actions fixadas por SHA, Dependabot, dependências do Gradle com hash verificado e travadas em lockfile. Sem atualização de código pelo ar. |
 | Alguém olhando a tela | Sim | Senhas mascaradas por padrão (revelar exige toque). `FLAG_SECURE`. Prévia em Recentes oculta. |
 | PC de desenvolvimento comprometido | Sim | Build de release só na CI. A chave de assinatura não fica no PC. Dependências mínimas, com hash verificado. Secret scanning, push protection e CodeQL. Depois da configuração inicial: sem sessão do GitHub/`gh` no PC (as releases são aprovadas só pelo celular) e depuração USB desligada no celular. |
@@ -52,6 +52,28 @@ O `SHA-256 digest` impresso deve ser igual a este:
 ```
 
 Se o fingerprint mudar numa versão futura, não instale.
+
+## Preenchimento automático
+
+O Cofre é um serviço de preenchimento automático do Android. Tudo é local: sem rede, sem nuvem.
+
+### Ativar
+
+- Nos Ajustes do Cofre, toque em **Preenchimento automático**. Isso abre a tela **Serviço preferido** do sistema; escolha **Cofre**. No Android 17 / HyperOS (testado) não aparece diálogo de confirmação.
+- Chrome: em Configurações → Senhas e preenchimento automático, ligue **Preencher usando outro serviço** e reinicie o Chrome.
+
+### Navegadores reconhecidos
+
+Só navegadores cujo certificado está na lista `app/src/main/assets/browsers.json`. Hoje é apenas o **Chrome**. Firefox, Brave, Edge, Samsung Internet, Mi Browser, o navegador AOSP e DuckDuckGo ficam fora da lista até o certificado ser coletado com `scripts/collect-browser-certs.sh`.
+
+### Limites
+
+- Sem sugestão no teclado (inline): o aparelho testado não oferece isso ao Cofre. Aparece só o pop-up do sistema.
+- Com o cofre bloqueado, o pop-up mostra só "Desbloquear o Cofre", sem nenhum dado.
+- Apps sem ícone na tela inicial não recebem preenchimento: o Cofre só enxerga apps com launcher e navegadores (`<queries>`).
+- Ao preencher, a senha passa pelo sistema (Binder) até o app de destino. Um serviço de acessibilidade de terceiros pode ler a tela e a senha preenchida; o Cofre não impede isso.
+- A associação entre app e site aparece como "não verificada pelo site". Não há Digital Asset Links porque o app não tem rede.
+- No HyperOS, se o serviço não responder em segundo plano, libere o Cofre da economia de bateria e ative o início automático (autostart) nas configurações do app.
 
 ## Backup e restauração
 
@@ -96,6 +118,22 @@ As dependências são verificadas: `gradle/verification-metadata.xml` guarda o S
 ```
 ./gradlew --write-locks --write-verification-metadata sha256 help assembleRelease testDebugUnitTest lint ktlintCheck assembleDebug assembleDebugAndroidTest :baselineprofile:assemble :app:assembleBenchmarkRelease :app:assembleNonMinifiedRelease :app:dependencies
 ```
+
+## Licenças
+
+O app embarca a [Public Suffix List](https://publicsuffix.org/), sob a [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/), sem modificação (`app/src/main/assets/public_suffix_list.dat`, com o `.sha256` ao lado). Versão da lista: 2026-12-18. A cada release, rode `scripts/update-psl.sh` e confira com `scripts/check-psl.sh`; a lista não deve passar de 180 dias.
+
+## Compatibilidade de formato
+
+- O corpo do cofre agora é `{"v":2,"items":[…]}`. O cabeçalho `COFRE1` não mudou.
+- A v1.0.0 não abre um cofre gravado pela v2: falha fechada, sem apagar nada.
+- Backups da v1 abrem na v2. Backups da v2 não abrem na v1.
+
+## Errata da v1 e verificação do APK
+
+- Os arquivos do cofre ficam em `filesDir` (não em `noBackupFilesDir`). `allowBackup=false` e `dataExtractionRules` excluem tudo do backup do sistema.
+- O `PerfSeedReceiver` é exportado só nas variantes `benchmarkRelease` e `nonMinifiedRelease`, nunca no release real.
+- Para conferir os componentes exportados e as permissões do APK: `scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk` (imprime `check-apk OK:`).
 
 ## Como as releases funcionam
 
