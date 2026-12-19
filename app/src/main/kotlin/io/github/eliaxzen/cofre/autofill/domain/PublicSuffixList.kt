@@ -50,7 +50,9 @@ class PublicSuffixList private constructor(
                         rule.startsWith("*.") -> wildcards.also { rule = rule.substring(2) }
                         else -> rules
                     }
-                runCatching { IDN.toASCII(rule) }.getOrNull()?.let { target.add(it.lowercase(Locale.ROOT)) }
+                // IDN.toASCII só para regras não ASCII (a maioria é ASCII)
+                val ascii = if (rule.all { it.code < 128 }) rule else runCatching { IDN.toASCII(rule) }.getOrNull()
+                ascii?.let { target.add(it.lowercase(Locale.ROOT)) }
             }
             return PublicSuffixList(rules, wildcards, exceptions, version)
         }
