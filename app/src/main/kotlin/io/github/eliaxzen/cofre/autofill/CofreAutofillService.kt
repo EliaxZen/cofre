@@ -183,7 +183,13 @@ class CofreAutofillService : AutofillService() {
         val response = ResponsePlan.of(plan, form) ?: return null
         val save = SaveInfoPlanner.spec(identity, form)
         if (response == ResponsePlan.SaveOnly && save == null) return null
-        return ResponseBuilder.build(this, response, adapter::idOf, { mode, entry -> sender(mode, entry) }, save)
+        // A1: the identity attested here is parked in memory; the auth Activity gets only the token, not the structure.
+        val token by lazy {
+            val (domain, scheme) = adapter.webInfoOf(form.passwordId ?: form.usernameId ?: form.newPasswordIds.first())
+            val pkg = adapter.componentPackage(structure)
+            graph.authSessions.put(AuthSession(identity, form, pkg, domain, scheme, adapter, graph.clocks.elapsedMs()))
+        }
+        return ResponseBuilder.build(this, response, adapter::idOf, { mode, entry -> sender(mode, token, entry) }, save)
     }
 
     private fun a11yThirdParty(): Boolean {
@@ -191,12 +197,13 @@ class CofreAutofillService : AutofillService() {
         return AccessibilityProbe.firstThirdParty(AccessibilityProbe.enabled(am, packageManager)) != null
     }
 
-    /** MUTABLE keeps ASSIST_STRUCTURE/CLIENT_STATE (S4); unique requestCode stops one PendingIntent replacing another. */
+    /** MUTABLE is required by S4 (the system fills in extras); unique requestCode stops one PendingIntent replacing another. */
     private fun sender(
         mode: AuthMode,
+        token: String,
         entry: FillEntry? = null,
     ): IntentSender {
-        val intent = AuthExtras.intent(this, mode, entry?.item?.id, entry?.authReason)
+        val intent = AuthExtras.intent(this, mode, token, entry?.item?.id, entry?.authReason)
         val flags = PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE
         return PendingIntent.getActivity(this, requestCodes.getAndIncrement(), intent, flags).intentSender
     }

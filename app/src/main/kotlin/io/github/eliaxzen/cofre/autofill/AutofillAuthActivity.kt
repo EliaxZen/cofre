@@ -1,6 +1,5 @@
 package io.github.eliaxzen.cofre.autofill
 
-import android.app.assist.AssistStructure
 import android.content.Intent
 import android.content.IntentSender
 import android.os.Bundle
@@ -28,7 +27,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.core.content.IntentCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import io.github.eliaxzen.cofre.CofreApp
@@ -51,7 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The requester, recomputed here from the structure (R25): nothing about identity is trusted from the Intent extras. */
+/** The requester as attested by the service (A1) and re-checked here (R25): nothing about identity is trusted from the Intent. */
 private class AuthRequest(
     val adapter: StructureAdapter,
     val form: ParsedForm,
@@ -73,8 +71,9 @@ private class Basis(
 
 /**
  * Authentication of the autofill response. exported=false, noHistory, configChanges (S11: rotation keeps the
- * BiometricPrompt alive). Nothing here is kept only in memory: identity, matches and policy are re-derived from the
- * structure and the vault, so a recreation just asks the user again. Every exit that is not [deliver] is RESULT_CANCELED.
+ * BiometricPrompt alive). Identity and form come from the service's [AuthSession] (by token, until its TTL); matches and
+ * policy are re-derived from the vault, so a recreation just asks the user again. Every exit that is not [deliver] is
+ * RESULT_CANCELED, including a missing or expired token.
  */
 class AutofillAuthActivity : FragmentActivity() {
     private val graph get() = (application as CofreApp).graph
@@ -98,9 +97,8 @@ class AutofillAuthActivity : FragmentActivity() {
         enteredLocked = savedInstanceState?.getBoolean(KEY_ENTERED_LOCKED) ?: (graph.repo.state.value !is VaultState.Unlocked)
         mode = AuthMode.entries.firstOrNull { it.name == intent.getStringExtra(AuthExtras.MODE) } ?: return cancel()
         itemId = intent.getStringExtra(AuthExtras.ITEM_ID)
-        val structure =
-            IntentCompat.getParcelableExtra(intent, AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
-                ?: return cancel()
+        // A1: identity comes only from the session the service parked; the Intent structure passed through the requester.
+        val session = graph.authSessions.get(intent.getStringExtra(AuthExtras.AUTH_TOKEN)) ?: return cancel()
         val unlocker =
             BiometricUnlocker(this, graph.biometricKey, graph.dir) {
                 withContext(Dispatchers.IO) { graph.security.update { it.copy(biometricEnabled = false) } }
@@ -114,7 +112,7 @@ class AutofillAuthActivity : FragmentActivity() {
             }
         }
         lifecycleScope.launch {
-            val req = withContext(Dispatchers.Default) { readRequest(structure) }
+            val req = withContext(Dispatchers.Default) { readRequest(session) }
             if (req == null || graph.repo.state.value is VaultState.NoVault) return@launch cancel()
             // PICK proves no intent (the target app can request it): always go through the lock screen.
             if (savedInstanceState == null && mode == AuthMode.PICK) lockForFreshAuth()
@@ -135,17 +133,15 @@ class AutofillAuthActivity : FragmentActivity() {
 
     // ---- identity ----
 
-    private fun readRequest(structure: AssistStructure): AuthRequest? {
-        val adapter = StructureAdapter()
-        val form =
-            FormParser.parse(adapter.fields(structure))?.takeIf { it.usernameId != null || it.passwordId != null } ?: return null
-        val (domain, scheme) = adapter.webInfoOf(form.passwordId ?: form.usernameId ?: return null)
-        val pkg = adapter.componentPackage(structure)
-        // Ruling 22: Denied (unverifiable, own package, instant app...) ends without a result.
-        val identity = identityOf(pkg, domain, scheme).takeUnless { it is Identity.Denied } ?: return null
+    private fun readRequest(s: AuthSession): AuthRequest? {
+        val form = s.form.takeIf { it.usernameId != null || it.passwordId != null } ?: return null
+        val pkg = s.pkg
+        // Ruling 22: Denied (unverifiable, own package, instant app...) ends without a result. The package is re-read
+        // (certificates may have changed since the fill) and must still give the identity the service attested.
+        val identity = identityOf(pkg, s.webDomain, s.webScheme).takeUnless { it is Identity.Denied || it != s.identity } ?: return null
         val label = pkg?.let { runCatching { packageManager.getApplicationInfo(it, 0).loadLabel(packageManager).toString() }.getOrNull() }
         // The label is the app's own claim: sanitized and short; the package and certificate are what the user must check.
-        return AuthRequest(adapter, form, pkg, domain, scheme, identity, sanitizeLabel(label ?: pkg.orEmpty()))
+        return AuthRequest(s.adapter, form, pkg, s.webDomain, s.webScheme, identity, sanitizeLabel(label ?: pkg.orEmpty()))
     }
 
     /** (title, detail) of the screens: for an app the package leads, then the app's label claim and the signature. */
