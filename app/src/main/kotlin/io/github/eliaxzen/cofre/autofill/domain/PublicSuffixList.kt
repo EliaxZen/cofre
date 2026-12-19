@@ -27,7 +27,15 @@ class PublicSuffixList private constructor(
         return if (n > suffixLen) from(n - suffixLen - 1) else null
     }
 
+    /** Registrável E TLD com regra explícita na PSL (não só a "*" implícita) E fora da denylist de nomes locais (R15). */
+    fun hasRegistrableDomain(host: String): Boolean {
+        if (privateNames.any { host == it || host.endsWith(".$it") }) return false
+        val tld = host.substringAfterLast('.')
+        return registrableDomain(host) != null && (tld in rules || tld in wildcards)
+    }
+
     companion object {
+        private val privateNames = listOf("local", "localhost", "internal", "lan", "home.arpa")
         private const val ASSET = "public_suffix_list.dat"
 
         fun parse(dat: String): PublicSuffixList {
