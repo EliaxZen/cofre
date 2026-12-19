@@ -28,6 +28,7 @@ label() {
 }
 
 sdk=$("$ADB" shell getprop ro.build.version.sdk | tr -d '\r')
+case "$sdk" in ''|*[!0-9]*) echo "bad ro.build.version.sdk: '$sdk'" >&2; exit 1 ;; esac
 device=$("$ADB" shell getprop ro.product.marketname | tr -d '\r')
 [ -n "$device" ] || device=$("$ADB" shell getprop ro.product.model | tr -d '\r')
 printf '{"collectedAt":"%s","device":"%s","browsers":[' "$(date -u +%F)" "$device"
@@ -50,14 +51,20 @@ for pkg in "$@"; do
       case "$head" in "Source Stamp"*) continue ;; esac
       min=$(printf '%s' "$head" | sed -n 's/.*minSdkVersion=\([0-9]*\).*/\1/p')
       [ -z "$min" ] || [ "$min" -le "$sdk" ] || continue
+      max=$(printf '%s' "$head" | sed -n 's/.*maxSdkVersion=\([0-9]*\).*/\1/p')
+      [ -z "$max" ] || [ "$max" -ge "$sdk" ] || continue
       case "$head" in
-        V3.2*) rank=6 ;; V3.1*) rank=5 ;; V3*) rank=4 ;; V2*) rank=3 ;; *) rank=1 ;;
+        V3.2*) rank=6 ;; V3.1*) rank=5 ;; V3*) rank=4 ;; V2*) rank=3 ;;
+        "Signer ("*) rank=2 ;; *) rank=1 ;; # "Signer #N" is v1, below a range-tagged block
       esac
       hex=$(printf '%s' "$line" | sed -n 's/.*digest: *\([0-9a-fA-F]\{64\}\).*/\1/p' | tr 'A-F' 'a-f')
-      echo "$rank $hex"
+      echo "$rank ${min:--}-${max:--} $hex"
     done | sort -k1,1nr -k2,2 -u)
   top=$(printf '%s\n' "$rows" | head -n1 | cut -d' ' -f1)
-  hashes=$(printf '%s\n' "$rows" | sed -n "s/^$top //p")
+  top_rows=$(printf '%s\n' "$rows" | sed -n "s/^$top //p")
+  [ "$(printf '%s\n' "$top_rows" | cut -d' ' -f1 | sort -u | wc -l)" -le 1 ] ||
+    { echo "several SDK-range blocks apply to $pkg at sdk $sdk; refusing to mix" >&2; exit 1; }
+  hashes=$(printf '%s\n' "$top_rows" | cut -d' ' -f2)
   [ -n "$hashes" ] || { echo "no signer digest found for $pkg" >&2; exit 1; }
   version=$("$ADB" shell dumpsys package "$pkg" | tr -d '\r' | sed -n "/^ *Package \[$pkg\]/,\$p" | sed -n 's/^ *versionName=//p' | head -n1)
   json=$(printf '%s\n' "$hashes" | sed 's/.*/"&"/' | paste -sd, -)
