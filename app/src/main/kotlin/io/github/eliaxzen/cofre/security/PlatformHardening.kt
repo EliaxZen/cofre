@@ -15,7 +15,13 @@ object PlatformHardening {
         val window = activity.window
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
-        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                window.setHideOverlayWindows(true)
+            } catch (_: SecurityException) {
+                // R28, best effort: without the permission the other layers (filterTouchesWhenObscured, delay) still apply.
+            }
+        }
         val decor = window.decorView
         if (Build.VERSION.SDK_INT >= 34) decor.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
         decor.filterTouchesWhenObscured = true
