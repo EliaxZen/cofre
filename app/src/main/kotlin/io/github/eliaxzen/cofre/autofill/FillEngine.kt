@@ -19,6 +19,9 @@ sealed interface FillPlan {
 
     data object ManualPicker : FillPlan
 
+    /** Vault open, nothing to fill, but the form can be saved (R37): a new site would otherwise never offer it. */
+    data object SaveOnly : FillPlan
+
     data class Datasets(
         val entries: List<FillEntry>,
     ) : FillPlan
@@ -51,6 +54,7 @@ class FillEngine(
                         FillPlan.Datasets(entries)
                     }
                     manual -> FillPlan.ManualPicker
+                    SaveInfoPlanner.spec(identity, form) != null -> FillPlan.SaveOnly
                     else -> FillPlan.Nothing
                 }
             }

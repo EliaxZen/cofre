@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.IntentSender
 import android.service.autofill.Dataset
 import android.service.autofill.FillResponse
+import android.service.autofill.SaveInfo
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
@@ -21,6 +22,7 @@ object ResponseBuilder {
         plan: ResponsePlan,
         idOf: (Int) -> AutofillId,
         senderFor: (AuthMode, FillEntry?) -> IntentSender,
+        save: SaveSpec? = null,
     ): FillResponse =
         when (plan) {
             is ResponsePlan.Authentication -> {
@@ -29,14 +31,36 @@ object ResponseBuilder {
                 FillResponse
                     .Builder()
                     .setAuthentication(plan.ids.map(idOf).toTypedArray(), senderFor(plan.mode, null), genericView(ctx, ctx.getString(text)))
+                    .withSave(save, idOf)
                     .build()
             }
             is ResponsePlan.Datasets -> {
                 val b = FillResponse.Builder()
                 for (s in plan.specs) b.addDataset(dataset(ctx, s, idOf, senderFor))
-                b.build()
+                b.withSave(save, idOf).build()
             }
+            // Never an empty response: without a spec the caller has nothing to send.
+            ResponsePlan.SaveOnly -> FillResponse.Builder().withSave(requireNotNull(save), idOf).build()
         }
+
+    /** One setFlags call (it overwrites): FLAG_DELAY_SAVE only on the username-only screen (R42, Ruling 19). */
+    private fun FillResponse.Builder.withSave(
+        save: SaveSpec?,
+        idOf: (Int) -> AutofillId,
+    ): FillResponse.Builder {
+        if (save == null) return this
+        val type =
+            if (save.delaySave) {
+                SaveInfo.SAVE_DATA_TYPE_USERNAME
+            } else {
+                SaveInfo.SAVE_DATA_TYPE_PASSWORD or (if (save.withUsername) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0)
+            }
+        val builder = SaveInfo.Builder(type, save.required.map(idOf).toTypedArray())
+        if (save.optional.isNotEmpty()) builder.setOptionalIds(save.optional.map(idOf).toTypedArray())
+        if (save.delaySave) builder.setFlags(SaveInfo.FLAG_DELAY_SAVE)
+        val info = builder.build()
+        return setSaveInfo(info)
+    }
 
     internal fun dataset(
         ctx: Context,

@@ -54,7 +54,7 @@ class FillEngineTest {
 
     @Test
     fun `review focus 3 item counts`() {
-        assertEquals(FillPlan.Nothing, plan(VaultState.Unlocked(emptyList())))
+        assertEquals(FillPlan.SaveOnly, plan(VaultState.Unlocked(emptyList())))
         assertEquals(FillPlan.ManualPicker, plan(VaultState.Unlocked(emptyList()), manual = true))
         assertEquals(1, (plan(VaultState.Unlocked(listOf(item("a")))) as FillPlan.Datasets).entries.size)
         val many = List(11) { item("i$it") }
@@ -92,5 +92,17 @@ class FillEngineTest {
         assertEquals(listOf(AuthReason.INSECURE), reasons(plan(site, web("banco.com", "http"))))
         assertEquals(listOf(AuthReason.OTHER_HOST), reasons(plan(site, web("login.banco.com"), a11y = true)))
         assertTrue(reasons(plan(site, web("banco.com"), a11y = true)).single() == AuthReason.ACCESSIBILITY)
+    }
+
+    @Test
+    fun `T19 unlocked without match offers save only for login forms`() {
+        val empty = VaultState.Unlocked(emptyList())
+        val search = ParsedForm(usernameId = null, passwordId = null, newPasswordIds = emptyList(), origin = null)
+        assertEquals(FillPlan.SaveOnly, plan(empty))
+        assertEquals(FillPlan.Nothing, plan(empty, form = search))
+        assertEquals(FillPlan.ManualPicker, plan(empty, manual = true))
+        assertEquals(FillPlan.Nothing, plan(empty, Identity.Web("com.android.chrome", "banco.com", "http")))
+        assertEquals(FillPlan.Nothing, plan(empty, Identity.Denied(DenyReason.COMPAT_MODE)))
+        assertEquals(FillPlan.RequireUnlock, plan(VaultState.Locked))
     }
 }
