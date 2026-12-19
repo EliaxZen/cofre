@@ -36,14 +36,26 @@ object FieldClassifier {
             "new password",
             "criar senha",
             "crie uma senha",
+            "cadastro",
         )
     private val password = listOf("senha", "password", "pwd", "pass")
-    private val username = listOf("usuario", "user", "login", "email", "e mail", "conta", "cpf")
+    private val username = listOf("usuario", "user", "login", "email", "e mail", "conta", "cpf", "entrar com")
 
     fun classify(f: FieldInfo): FieldRole {
         if (!f.editable || !f.visible || !f.enabled || f.assistBlocked) return FieldRole.OTHER
-        return byHints(f) ?: byInputType(f.inputType) ?: byHtml(f) ?: byWords(f) ?: FieldRole.OTHER
+        byHints(f)?.let { return it }
+        byAutocomplete(f)?.let { return it }
+        val strong = byInputType(f.inputType) ?: byHtmlType(f)
+        val words = byWords(f)
+        // Tipo de senha só diz "campo de senha"; "Nova senha"/"Confirmar" mudam o papel.
+        if (strong == FieldRole.PASSWORD) {
+            return if (words == FieldRole.NEW_PASSWORD || words == FieldRole.OTHER) words else strong
+        }
+        return strong ?: words ?: FieldRole.OTHER
     }
+
+    /** Campo cujo texto cai na lista de negação (busca, cupom, confirmação...). */
+    fun isNegated(f: FieldInfo): Boolean = wordsText(f).let { it.isNotBlank() && hasAny(" $it ", negation) }
 
     private fun byHints(f: FieldInfo): FieldRole? {
         for (h in f.hints) {
@@ -72,28 +84,29 @@ object FieldClassifier {
         }
     }
 
-    private fun byHtml(f: FieldInfo): FieldRole? {
+    private fun byAutocomplete(f: FieldInfo): FieldRole? {
         when (f.htmlAutocomplete?.trim()?.lowercase(Locale.ROOT)) {
             "current-password" -> return FieldRole.PASSWORD
             "new-password" -> return FieldRole.NEW_PASSWORD
             "username", "email" -> return FieldRole.USERNAME
             "one-time-code" -> return FieldRole.OTP
         }
-        return when (f.htmlType?.trim()?.lowercase(Locale.ROOT)) {
+        return null
+    }
+
+    private fun byHtmlType(f: FieldInfo): FieldRole? =
+        when (f.htmlType?.trim()?.lowercase(Locale.ROOT)) {
             "password" -> FieldRole.PASSWORD
             "email" -> FieldRole.USERNAME
             else -> null
         }
-    }
 
     private fun byWords(f: FieldInfo): FieldRole? {
-        val text =
-            listOf(f.idEntry, f.hint, f.contentDescription, f.htmlName, f.htmlId)
-                .joinToString(" ") { normalize(it) }
+        val text = wordsText(f)
         if (text.isBlank()) return null
         val padded = " $text "
 
-        fun has(words: List<String>) = words.any { " $it " in padded }
+        fun has(words: List<String>) = hasAny(padded, words)
         return when {
             has(negation) -> FieldRole.OTHER
             has(newPassword) -> FieldRole.NEW_PASSWORD
@@ -102,6 +115,14 @@ object FieldClassifier {
             else -> null
         }
     }
+
+    private fun wordsText(f: FieldInfo): String =
+        listOf(f.idEntry, f.hint, f.contentDescription, f.htmlName, f.htmlId).joinToString(" ") { normalize(it) }
+
+    private fun hasAny(
+        padded: String,
+        words: List<String>,
+    ) = words.any { " $it " in padded }
 
     /** Separa camelCase, tira acento e caixa, troca qualquer não alfanumérico por espaço. */
     private fun normalize(s: String?): String {

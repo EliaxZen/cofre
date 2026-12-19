@@ -1,5 +1,7 @@
 package io.github.eliaxzen.cofre.autofill
 
+import java.util.Locale
+
 data class ParsedForm(
     val usernameId: Int?,
     val passwordId: Int?,
@@ -16,12 +18,21 @@ object FormParser {
         role: FieldRole,
     ): Boolean {
         val usable = f.editable && f.visible && f.enabled && !f.assistBlocked
-        return role == FieldRole.OTHER && usable && (f.inputType and 0xf) == 0x1
+        val textClass = (f.inputType and 0xf) == 0x1 || (f.inputType and 0xf) == 0x2
+        val badHtml = f.htmlType?.trim()?.lowercase(Locale.ROOT) in setOf("search", "hidden")
+        return role == FieldRole.OTHER &&
+            usable &&
+            textClass &&
+            !badHtml &&
+            f.hints.isEmpty() &&
+            !FieldClassifier.isNegated(f)
     }
 
     fun parse(fields: List<FieldInfo>): ParsedForm? {
         val roles = fields.map { FieldClassifier.classify(it) }
         val focus = fields.firstOrNull { it.focused }
+        // Sem foco e com várias origens não há como escolher uma com segurança (R17).
+        if (focus == null && fields.map { it.origin }.distinct().size > 1) return null
         val seed =
             focus
                 ?: fields.getOrNull(roles.indexOfFirst { it == FieldRole.PASSWORD || it == FieldRole.NEW_PASSWORD })

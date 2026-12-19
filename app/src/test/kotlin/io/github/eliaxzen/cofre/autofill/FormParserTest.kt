@@ -116,4 +116,31 @@ class FormParserTest {
         assertEquals(3, p.usernameId)
         assertEquals(4, p.passwordId)
     }
+
+    @Test
+    fun cadastroNativoComInputTypeDeSenha() {
+        val p = FormParser.parse(listOf(f(1, "Usuário"), f(2, "Nova senha", inputType = 0x81), f(3, "Confirmar senha", inputType = 0x81)))!!
+        assertTrue(p.isSignup)
+        assertFalse(p.isLogin)
+        assertNull(p.passwordId)
+        assertEquals(listOf(2), p.newPasswordIds)
+    }
+
+    @Test
+    fun camposDeNegacaoNuncaViramUsuario() {
+        for (h in listOf("Buscar", "Cupom de desconto", "Confirmar e-mail")) {
+            val p = FormParser.parse(listOf(f(1, h), f(2, "Senha", inputType = 0x81)))!!
+            assertNull(h, p.usernameId)
+        }
+        val cartao = f(1, "Número").copy(hints = listOf("creditCardNumber"))
+        assertNull(FormParser.parse(listOf(cartao, f(2, "Senha", inputType = 0x81)))!!.usernameId)
+        val busca = f(1, "Algo").copy(htmlType = "search")
+        assertNull(FormParser.parse(listOf(busca, f(2, "Senha", inputType = 0x81)))!!.usernameId)
+    }
+
+    @Test
+    fun semFocoComVariasOrigensNull() {
+        val fields = listOf(f(1, "Senha", origin = "banco.exemplo"), f(2, "Senha", origin = "evil.example"))
+        assertNull(FormParser.parse(fields))
+    }
 }

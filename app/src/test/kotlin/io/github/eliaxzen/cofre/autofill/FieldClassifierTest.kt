@@ -80,6 +80,14 @@ class FieldClassifierTest {
             Triple("desabilitado", f(hint = "senha", enabled = false), OTHER),
             Triple("assistBlocked", f(hint = "senha", assistBlocked = true), OTHER),
             Triple("camelCase userName", f(idEntry = "userName"), USERNAME),
+            Triple("0x81 Nova senha", f(inputType = 0x81, hint = "Nova senha"), NEW_PASSWORD),
+            Triple("0x81 Confirmar senha", f(inputType = 0x81, hint = "Confirmar senha"), OTHER),
+            Triple("0x81 Senha", f(inputType = 0x81, hint = "Senha"), PASSWORD),
+            Triple("type=password Cadastro", f(htmlType = "password", idEntry = "cadastro_pwd"), NEW_PASSWORD),
+            Triple("autocomplete vence palavras", f(htmlAutocomplete = "current-password", hint = "Nova senha"), PASSWORD),
+            Triple("hint vence palavras", f(hints = listOf("password"), hint = "Confirmar senha"), PASSWORD),
+            Triple("entrar com", f(hint = "Entrar com e-mail"), USERNAME),
+            Triple("cadastro", f(hint = "Senha do cadastro"), NEW_PASSWORD),
             Triple("passport nao e senha", f(hint = "Passport"), OTHER),
         )
 
