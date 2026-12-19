@@ -311,13 +311,9 @@ class AutofillAuthActivity : FragmentActivity() {
     ): String =
         when (reason) {
             AuthReason.WEB_IN_APP ->
-                "Este formulário é uma página web (${req.form.origin
-                    ?.let {
-                        HostNormalizer.normalize(
-                            it,
-                        )
-                    }?.let(::sanitizeLabel) ?: "site não identificado"}) " +
-                    "dentro do app ${req.label}."
+                "O app ${req.label} afirma que este formulário é da página ${req.form.origin
+                    ?.let { HostNormalizer.normalize(it) }
+                    ?.let(::sanitizeLabel) ?: "site não identificado"} (não verificado)."
             AuthReason.INSECURE -> "Esta página não usa HTTPS. Suas credenciais podem ser interceptadas."
             AuthReason.OTHER_HOST -> {
                 val host = (req.identity as? Identity.Web)?.host.orEmpty()
