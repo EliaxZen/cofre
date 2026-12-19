@@ -56,7 +56,7 @@ internal fun AuthScaffold(
 }
 
 @Composable
-private fun GuardedButton(
+internal fun GuardedButton(
     text: String,
     key: Any,
     onClick: () -> Unit,
@@ -70,10 +70,10 @@ private fun GuardedButton(
 }
 
 @Composable
-private fun CancelButton(onCancel: () -> Unit) = TextButton(onClick = onCancel) { Text("Cancelar") }
+internal fun CancelButton(onCancel: () -> Unit) = TextButton(onClick = onCancel) { Text("Cancelar") }
 
 @Composable
-private fun ItemRow(
+internal fun ItemRow(
     item: VaultItem,
     note: String?,
     onClick: () -> Unit,

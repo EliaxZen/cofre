@@ -26,6 +26,8 @@ sealed interface ResponsePlan {
         val specs: List<DatasetSpec>,
     ) : ResponsePlan
 
+    data object SaveOnly : ResponsePlan
+
     companion object {
         /** Null when nothing can be offered. */
         fun of(
@@ -35,9 +37,10 @@ sealed interface ResponsePlan {
             val user = form.usernameId
             val pass = form.passwordId
             val ids = listOfNotNull(user, pass)
+            if (plan == FillPlan.SaveOnly) return SaveOnly
             if (ids.isEmpty()) return null
             return when (plan) {
-                FillPlan.Nothing -> null
+                FillPlan.Nothing, FillPlan.SaveOnly -> null
                 FillPlan.RequireUnlock -> Authentication(AuthMode.UNLOCK, ids)
                 FillPlan.ManualPicker -> Authentication(AuthMode.PICK, ids)
                 is FillPlan.Datasets ->

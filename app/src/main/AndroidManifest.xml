@@ -60,6 +60,14 @@
             android:noHistory="true"
             android:taskAffinity="" />
 
+        <activity
+            android:name=".autofill.SaveConfirmActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection|keyboard"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity="" />
+
         <receiver
             android:name=".security.ClipboardGuard$ClearReceiver"
             android:exported="false" />
