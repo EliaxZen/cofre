@@ -54,4 +54,26 @@ class BrowserAllowlistTest {
     fun `rejects 63 char sha`() {
         assertThrows(IllegalArgumentException::class.java) { BrowserAllowlist.fromJson(json("a".repeat(63))) }
     }
+
+    @Test
+    fun `two entries of same pkg trust either set only`() {
+        val l =
+            BrowserAllowlist.fromJson(
+                """{"browsers":[{"pkg":"p","label":"P","sha256":["$a"]},{"pkg":"p","label":"P","sha256":["$b"]}]}""",
+            )
+        assertTrue(l.isTrusted("p", setOf(a)))
+        assertTrue(l.isTrusted("p", setOf(b)))
+        assertFalse(l.isTrusted("p", setOf(a, b)))
+        assertEquals(listOf("p"), l.packages)
+    }
+
+    @Test
+    fun `rejects empty pkg and empty sha list`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BrowserAllowlist.fromJson("""{"browsers":[{"pkg":"","label":"P","sha256":["$a"]}]}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BrowserAllowlist.fromJson("""{"browsers":[{"pkg":"p","label":"P","sha256":[]}]}""")
+        }
+    }
 }

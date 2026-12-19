@@ -27,6 +27,7 @@ label() {
   esac
 }
 
+sdk=$("$ADB" shell getprop ro.build.version.sdk | tr -d '\r')
 device=$("$ADB" shell getprop ro.product.marketname | tr -d '\r')
 [ -n "$device" ] || device=$("$ADB" shell getprop ro.product.model | tr -d '\r')
 printf '{"collectedAt":"%s","device":"%s","browsers":[' "$(date -u +%F)" "$device"
@@ -40,12 +41,25 @@ for pkg in "$@"; do
   apk="$dir/base.apk"
   command -v cygpath >/dev/null && apk=$(cygpath -m "$apk") # native adb/apksigner on Windows need a Windows path
   "$ADB" pull "$remote" "$apk" >&2
-  # Accepts "Signer #1 ...", "V2 Signer #1 ...", "V3.0 Signer #1 ..."; dedupes across schemes.
-  hashes=$("$SIGNER" verify --print-certs -v "$apk" \
-    | sed -n 's/.*certificate SHA-256 digest: *\([0-9a-fA-F]\{64\}\).*/\1/p' \
-    | tr 'A-F' 'a-f' | sort -u)
+  # Effective set = signers of the highest scheme that applies to the device SDK; schemes are never
+  # mixed and "Source Stamp" certs are not signers. Prefixes seen: "Signer #1", "V2 Signer #1", "V3.0 Signer",
+  # "V3.1 Signer (minSdkVersion=N, ...)". shortcut: a v3.x block without minSdkVersion is assumed to apply.
+  rows=$("$SIGNER" verify --print-certs -v "$apk" | tr -d '\r' | grep 'certificate SHA-256 digest:' |
+    while IFS= read -r line; do
+      head=${line%%certificate SHA-256 digest:*}
+      case "$head" in "Source Stamp"*) continue ;; esac
+      min=$(printf '%s' "$head" | sed -n 's/.*minSdkVersion=\([0-9]*\).*/\1/p')
+      [ -z "$min" ] || [ "$min" -le "$sdk" ] || continue
+      case "$head" in
+        V3.2*) rank=6 ;; V3.1*) rank=5 ;; V3*) rank=4 ;; V2*) rank=3 ;; *) rank=1 ;;
+      esac
+      hex=$(printf '%s' "$line" | sed -n 's/.*digest: *\([0-9a-fA-F]\{64\}\).*/\1/p' | tr 'A-F' 'a-f')
+      echo "$rank $hex"
+    done | sort -k1,1nr -k2,2 -u)
+  top=$(printf '%s\n' "$rows" | head -n1 | cut -d' ' -f1)
+  hashes=$(printf '%s\n' "$rows" | sed -n "s/^$top //p")
   [ -n "$hashes" ] || { echo "no signer digest found for $pkg" >&2; exit 1; }
-  version=$("$ADB" shell dumpsys package "$pkg" | tr -d '\r' | sed -n 's/^ *versionName=//p' | head -n1)
+  version=$("$ADB" shell dumpsys package "$pkg" | tr -d '\r' | sed -n "/^ *Package \[$pkg\]/,\$p" | sed -n 's/^ *versionName=//p' | head -n1)
   json=$(printf '%s\n' "$hashes" | sed 's/.*/"&"/' | paste -sd, -)
   printf '%s{"pkg":"%s","label":"%s","versionName":"%s","sha256":[%s]}' \
     "$sep" "$pkg" "$(label "$pkg")" "$version" "$json"

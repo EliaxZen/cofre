@@ -29,8 +29,10 @@ class BrowserAllowlist(
                     val o = arr.getJSONObject(i)
                     val sha = o.getJSONArray("sha256")
                     val certs = List(sha.length()) { sha.getString(it) }
+                    val pkg = o.getString("pkg")
+                    require(pkg.isNotEmpty()) { "empty pkg" }
                     require(certs.isNotEmpty() && certs.all { SHA.matches(it) }) { "invalid sha256" }
-                    BrowserEntry(o.getString("pkg"), o.getString("label"), certs.toSet())
+                    BrowserEntry(pkg, o.getString("label"), certs.toSet())
                 },
             )
         }
