@@ -1,5 +1,6 @@
 package io.github.eliaxzen.cofre.vault
 
+import io.github.eliaxzen.cofre.autofill.domain.HostNormalizer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,7 +34,8 @@ object ItemsJson {
 
     fun decode(bytes: ByteArray): List<VaultItem> {
         val root = JSONObject(String(bytes, Charsets.UTF_8))
-        require(root.getInt("v") in 1..VERSION) { "Unsupported items version" }
+        val v = root.getInt("v")
+        require(v in 1..VERSION) { "Unsupported items version" }
         val arr = root.getJSONArray("items")
         return List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
@@ -48,7 +50,13 @@ object ItemsJson {
                 favorite = o.optBoolean("favorite"),
                 createdAt = o.optLong("createdAt"),
                 updatedAt = o.optLong("updatedAt"),
-                links = o.optJSONObject("links")?.let(::linksOf) ?: ItemLinks.EMPTY,
+                // D8a: corpo v1 deriva o domínio do campo url (nunca pacote); v2 usa só o JSON
+                links =
+                    if (v == 1) {
+                        ItemLinks(domains = listOfNotNull(HostNormalizer.hostOfUrl(o.optString("url"))))
+                    } else {
+                        o.optJSONObject("links")?.let(::linksOf) ?: ItemLinks.EMPTY
+                    },
             )
         }
     }
