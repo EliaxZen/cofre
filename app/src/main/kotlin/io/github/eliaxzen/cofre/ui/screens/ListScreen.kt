@@ -50,6 +50,7 @@ import io.github.eliaxzen.cofre.ui.components.CofreTextField
 import io.github.eliaxzen.cofre.ui.components.ItemRow
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.vault.Category
+import io.github.eliaxzen.cofre.vault.VaultItem
 
 internal fun Category.label(): String =
     when (this) {
@@ -110,6 +111,33 @@ internal fun Modifier.sharedItem(
     }
 
 @Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text,
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = CofreColors.TextSecondary,
+    )
+}
+
+@Composable
+private fun ItemEntry(
+    item: VaultItem,
+    onOpen: (String) -> Unit,
+    shared: SharedTransitionScope,
+    visibility: AnimatedVisibilityScope,
+) {
+    ItemRow(
+        title = item.title,
+        subtitle = item.username,
+        favorite = item.favorite,
+        onClick = { onOpen(item.id) },
+        modifier = Modifier.sharedItem(shared, visibility, "bounds-${item.id}", bounds = true),
+        leading = { ItemIcon(item.title, Modifier.sharedItem(shared, visibility, "icon-${item.id}")) },
+    )
+}
+
+@Composable
 fun ListScreen(
     graph: AppGraph,
     onOpen: (String) -> Unit,
@@ -132,16 +160,12 @@ fun ListScreen(
             Modifier.fillMaxSize().hazeSource(hazeState),
             contentPadding = PaddingValues(top = barHeight, bottom = 96.dp),
         ) {
-            items(items, key = { it.id }) { item ->
-                ItemRow(
-                    title = item.title,
-                    subtitle = item.username,
-                    favorite = item.favorite,
-                    onClick = { onOpen(item.id) },
-                    modifier = Modifier.sharedItem(shared, visibility, "bounds-${item.id}", bounds = true),
-                    leading = { ItemIcon(item.title, Modifier.sharedItem(shared, visibility, "icon-${item.id}")) },
-                )
-            }
+            // The list is already sorted favorites first, so each section is a contiguous run.
+            val (favorites, others) = items.partition { it.favorite }
+            if (favorites.isNotEmpty()) item(key = "header-favorites") { SectionHeader("Favoritos") }
+            items(favorites, key = { it.id }) { ItemEntry(it, onOpen, shared, visibility) }
+            if (favorites.isNotEmpty() && others.isNotEmpty()) item(key = "header-others") { SectionHeader("Todos os itens") }
+            items(others, key = { it.id }) { ItemEntry(it, onOpen, shared, visibility) }
         }
         if (items.isEmpty()) {
             Text(
