@@ -3,6 +3,7 @@ package io.github.eliaxzen.cofre.security
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import java.security.KeyStore
@@ -22,6 +23,9 @@ interface BioKeyOps {
     fun decryptCipher(iv: ByteArray): Cipher
 
     fun delete()
+
+    /** True when [e] means the biometric set changed and the key can never be used again. */
+    fun isInvalidated(e: Throwable): Boolean = e is KeyPermanentlyInvalidatedException
 }
 
 /** AES-256-GCM Keystore key bound to strong biometrics (spec 6.2). */

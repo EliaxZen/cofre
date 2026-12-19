@@ -39,6 +39,8 @@ internal class BioVault(
     private val key: BioKeyOps,
     private val dir: File,
     private val auth: suspend (Cipher, String) -> Cipher?,
+    /** Runs after [unlock] disabled biometrics for good, so the caller can persist `biometricEnabled=false`. */
+    private val onInvalidated: suspend () -> Unit = {},
 ) {
     private val file get() = File(dir, "bio.bin")
 
@@ -46,7 +48,17 @@ internal class BioVault(
     suspend fun enable(vk: ByteArray): Boolean =
         try {
             key.createIfMissing()
-            val cipher = auth(key.encryptCipher(), "Ativar biometria")
+            val enc =
+                try {
+                    key.encryptCipher()
+                } catch (e: Exception) {
+                    if (e is CancellationException || !key.isInvalidated(e)) throw e
+                    // New fingerprint enrolled: the old key is dead for good, start over with a fresh one.
+                    key.delete()
+                    key.createIfMissing()
+                    key.encryptCipher()
+                }
+            val cipher = auth(enc, "Ativar biometria")
             if (cipher == null) {
                 disable()
                 false
@@ -74,6 +86,8 @@ internal class BioVault(
             cipher.doFinal(ct)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: IOException) {
+            null // transient read error: keep bio.bin and the flag, the next attempt may work
         } catch (_: Exception) {
             disableAndNull()
         }
@@ -85,8 +99,9 @@ internal class BioVault(
         runCatching { key.delete() }
     }
 
-    private fun disableAndNull(): ByteArray? {
+    private suspend fun disableAndNull(): ByteArray? {
         disable()
+        runCatching { onInvalidated() }
         return null
     }
 
@@ -102,8 +117,9 @@ class BiometricUnlocker(
     private val activity: FragmentActivity,
     key: BiometricKey,
     dir: File,
+    onInvalidated: suspend () -> Unit = {},
 ) {
-    private val vault = BioVault(key, dir) { cipher, title -> prompt(cipher, title) }
+    private val vault = BioVault(key, dir, { cipher, title -> prompt(cipher, title) }, onInvalidated)
 
     fun isAvailable(): Boolean =
         BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==

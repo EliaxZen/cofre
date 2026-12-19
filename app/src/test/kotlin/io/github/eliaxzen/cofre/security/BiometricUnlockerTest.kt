@@ -25,20 +25,33 @@ class BiometricUnlockerTest {
         var deleted = 0
         var createError: Exception? = null
         var missing = false
+        var decryptError: Exception? = null
+        var invalidatedEncrypts = 0 // next N encryptCipher calls throw Invalidated until delete()
+        var created = 0
+
+        class Invalidated : Exception()
+
+        override fun isInvalidated(e: Throwable) = e is Invalidated
 
         override fun createIfMissing() {
             createError?.let { throw it }
+            created++
         }
 
-        override fun encryptCipher(): Cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, k) }
+        override fun encryptCipher(): Cipher {
+            if (invalidatedEncrypts > 0) throw Invalidated()
+            return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, k) }
+        }
 
         override fun decryptCipher(iv: ByteArray): Cipher {
+            decryptError?.let { throw it }
             if (missing) throw UnrecoverableKeyException("missing")
             return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, iv)) }
         }
 
         override fun delete() {
             deleted++
+            invalidatedEncrypts = 0
         }
     }
 
@@ -47,8 +60,9 @@ class BiometricUnlockerTest {
     private fun vault(
         key: BioKeyOps,
         dir: File = tmp.root,
+        onInvalidated: suspend () -> Unit = {},
         auth: suspend (Cipher, String) -> Cipher? = ok,
-    ) = BioVault(key, dir, auth)
+    ) = BioVault(key, dir, auth, onInvalidated)
 
     @Test
     fun `blob round trip`() {
@@ -115,6 +129,43 @@ class BiometricUnlockerTest {
             assertNull(vault(key).unlock())
             assertFalse(File(tmp.root, "bio.bin").exists())
             assertTrue(key.deleted > 0)
+        }
+
+    @Test
+    fun `unlock keeps bio bin on transient IOException and returns null`() =
+        runTest {
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            key.decryptError = java.io.IOException("flaky")
+            var notified = 0
+            assertNull(vault(key, onInvalidated = { notified++ }).unlock())
+            assertTrue(File(tmp.root, "bio.bin").exists())
+            assertEquals(0, key.deleted)
+            assertEquals(0, notified)
+        }
+
+    @Test
+    fun `unlock still disables and notifies when the key is invalidated`() =
+        runTest {
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            key.decryptError = SoftKey.Invalidated()
+            var notified = 0
+            assertNull(vault(key, onInvalidated = { notified++ }).unlock())
+            assertFalse(File(tmp.root, "bio.bin").exists())
+            assertTrue(key.deleted > 0)
+            assertEquals(1, notified)
+        }
+
+    @Test
+    fun `enable recreates the key after KeyPermanentlyInvalidatedException`() =
+        runTest {
+            val key = SoftKey().apply { invalidatedEncrypts = 1 }
+            val vk = ByteArray(32) { 5 }
+            assertTrue(vault(key).enable(vk))
+            assertTrue(key.deleted > 0)
+            assertEquals(2, key.created)
+            assertArrayEquals(ByteArray(32) { 5 }, vault(key).unlock())
         }
 
     @Test
