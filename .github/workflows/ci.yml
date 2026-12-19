@@ -29,6 +29,7 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: 'platform-tools platforms;android-37.1 build-tools;37.0.0'
+      - run: scripts/test-check-apk.sh
       - run: ./gradlew lint ktlintCheck testDebugUnitTest assembleRelease --no-daemon --stacktrace
       - run: scripts/check-no-log.sh
       - run: scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk
