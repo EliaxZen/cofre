@@ -1,6 +1,7 @@
 package io.github.eliaxzen.cofre
 
 import android.app.Application
+import androidx.lifecycle.ProcessLifecycleOwner
 
 class CofreApp : Application() {
     lateinit var graph: AppGraph
@@ -9,5 +10,6 @@ class CofreApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(graph.processLockObserver)
     }
 }
