@@ -20,7 +20,7 @@ import java.io.OutputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoLockTest {
-    private class FakeRepo : VaultRepository {
+    internal class FakeRepo : VaultRepository {
         var locks = 0
         override val state: StateFlow<VaultState> = MutableStateFlow(VaultState.Locked)
         override val vaultKeyChanged: SharedFlow<Unit> = MutableSharedFlow()

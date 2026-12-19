@@ -5,6 +5,7 @@ import io.github.eliaxzen.cofre.crypto.Argon2idKdf
 import io.github.eliaxzen.cofre.security.AutoLock
 import io.github.eliaxzen.cofre.security.BiometricKey
 import io.github.eliaxzen.cofre.security.ClipboardGuard
+import io.github.eliaxzen.cofre.security.ProcessLockObserver
 import io.github.eliaxzen.cofre.vault.Clocks
 import io.github.eliaxzen.cofre.vault.FileVaultRepository
 import io.github.eliaxzen.cofre.vault.SecurityState
@@ -42,6 +43,20 @@ class AppGraph(
     @Volatile
     private var autoLockMs = SecurityState().autoLockMs
     val autoLock = AutoLock(repo, { autoLockMs }, scope, clocks::elapsedMs)
+
+    /** Registered by CofreApp so a process started only by the autofill service also locks on stop (D9, R49). */
+    val processLockObserver =
+        ProcessLockObserver(
+            onForeground = {
+                autoLock.onAppForeground()
+                clipboard.clearIfDue()
+            },
+            onBackground = autoLock::onAppBackground,
+        )
+
+    /** Set by MainActivity onStart/onStop. */
+    @Volatile
+    var mainActivityStarted = false
 
     init {
         scope.launch(Dispatchers.IO) { autoLockMs = security.read().autoLockMs }
