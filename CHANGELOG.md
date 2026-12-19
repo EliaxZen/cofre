@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.1.0](https://github.com/EliaxZen/cofre/compare/v1.0.0...v1.1.0) (2026-12-19)
+
+
+### Features
+
+* **autofill:** pt-BR and en field detection heuristics ([72ae52e](https://github.com/EliaxZen/cofre/commit/72ae52eea94cd5b56311ddf093633caf2c24aea1))
+* **autofill:** pt-BR and en field detection heuristics ([ffc6d82](https://github.com/EliaxZen/cofre/commit/ffc6d829805e532be151365c75d91580d74a7fbf))
+* **autofill:** public suffix list, host normalization and site matcher ([f667c64](https://github.com/EliaxZen/cofre/commit/f667c649335f5c61ec569c4322361474c698c73a))
+* **autofill:** public suffix list, host normalization and site matcher ([2376a2f](https://github.com/EliaxZen/cofre/commit/2376a2f2a664154ce9c5f8a617a43acb9eb4b54a))
+* **autofill:** requester identity policy and item matcher ([99233b1](https://github.com/EliaxZen/cofre/commit/99233b17dfba80ee64523c30c272eae9148269a8))
+* **autofill:** requester identity policy and item matcher ([6d607ac](https://github.com/EliaxZen/cofre/commit/6d607ace8de1ee408568c18b1c40c0a62fa1a2c7))
+* **ui:** add favorites section to the item list ([7ee4a70](https://github.com/EliaxZen/cofre/commit/7ee4a708df5e59dbc4d85bf953a1574a32e0d29d))
+* **vault:** v2 item links in vault body, lazy migration ([46bef8e](https://github.com/EliaxZen/cofre/commit/46bef8eded71860f350d6df58e24cef36a3d5578))
+* **vault:** v2 item links in vault body, lazy migration ([c3f618d](https://github.com/EliaxZen/cofre/commit/c3f618d67455b0279b5ff71a179efa712963067d))
+
+
+### Bug Fixes
+
+* **autofill:** apply word rules over password inputType and harden username fallback ([be299e7](https://github.com/EliaxZen/cofre/commit/be299e761e50ece7901da457e8d6a470a159966a))
+* **autofill:** exec bit on psl scripts, skip IDN for ascii psl rules ([9216a70](https://github.com/EliaxZen/cofre/commit/9216a70b0b8aee22f7ec02f59135a810e9bf7ba3))
+* **autofill:** trustworthy registrable-domain check for weak matches ([57e2886](https://github.com/EliaxZen/cofre/commit/57e2886f4efbcd55cd92a292926d7fff292d99a5))
+* **security:** count text edits as interaction for inactivity lock ([e517162](https://github.com/EliaxZen/cofre/commit/e51716227246a61f043dd93f52080095bdeb8be1))
+* **security:** keep biometrics on transient IO errors and recreate key after invalidation ([785657d](https://github.com/EliaxZen/cofre/commit/785657dd3645593414f7365880c57b35af6480c8))
+* **security:** keep biometrics on transient IO errors and recreate key after invalidation ([fbf276a](https://github.com/EliaxZen/cofre/commit/fbf276a2e08ad840108f6376782ea2235ae405bf))
+* **security:** lock on process stop even when MainActivity never started ([0eaac4d](https://github.com/EliaxZen/cofre/commit/0eaac4dedb1ebc231b2e64871891e50b3f8ed800))
+* **security:** lock on process stop even when MainActivity never started ([ce55f8c](https://github.com/EliaxZen/cofre/commit/ce55f8caedc29032f56a6492084ef52a09c94953))
+* **security:** renotify on missing bio.bin, rethrow cancellation, require onInvalidated ([bba497e](https://github.com/EliaxZen/cofre/commit/bba497e87c0f9745fa05d18b74b048fa956c59e1))
+* **ui:** align Setup file picker guards with Settings ([a547154](https://github.com/EliaxZen/cofre/commit/a54715461f4e0ebac690352fb96bbe6138942323))
+* **ui:** clear whole back stack on lock/unlock navigation ([9b63b8c](https://github.com/EliaxZen/cofre/commit/9b63b8c4fe8010e7e478555e28d761b38d254012))
+* **ui:** delete the empty document when backup export fails ([6d09df6](https://github.com/EliaxZen/cofre/commit/6d09df657ec1f8dbafaedcfd752a8f9a19966fef))
+* **ui:** handle configuration changes in MainActivity without recreation ([2b6b01c](https://github.com/EliaxZen/cofre/commit/2b6b01c8690e2d9ed4099b3208304f837fb63d2e))
+* **ui:** scope export cleanup to the write step; extend MainActivity configChanges ([0bf00fe](https://github.com/EliaxZen/cofre/commit/0bf00fe6943542ca045b17a0ed9c8f0e1cc27259))
+* **ui:** v1 final review fixes (navigation, idle timer, export, rotation, favorites) ([9f351e4](https://github.com/EliaxZen/cofre/commit/9f351e4599da17ebe76c539dd5128d8fb3b32b67))
+
 ## [1.0.0](https://github.com/EliaxZen/cofre/compare/v0.1.0...v1.0.0) (2026-12-19)
 
 
