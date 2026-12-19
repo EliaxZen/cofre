@@ -8,10 +8,21 @@ import android.view.autofill.AutofillId
 class StructureAdapter {
     private val autofillIds = ArrayList<AutofillId>()
     private val web = ArrayList<Pair<String?, String?>>()
+    private var visited = 0
 
     fun fields(structure: AssistStructure): List<FieldInfo> {
         val out = ArrayList<FieldInfo>()
-        for (w in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(w).rootViewNode, null, null, out)
+        visited = 0
+        for (w in 0 until structure.windowNodeCount) {
+            walk(structure.getWindowNodeAt(w).rootViewNode, null, null, out)
+            if (visited > MAX_NODES) break
+        }
+        if (visited > MAX_NODES) {
+            // Hostile or huge tree: offer nothing instead of answering late.
+            autofillIds.clear()
+            web.clear()
+            return emptyList()
+        }
         return out
     }
 
@@ -29,6 +40,7 @@ class StructureAdapter {
         parentScheme: String?,
         out: MutableList<FieldInfo>,
     ) {
+        if (++visited > MAX_NODES) return
         val own = node.webDomain?.takeIf { it.isNotEmpty() }
         val domain = own ?: parentDomain
         val scheme = if (own != null) node.webScheme else parentScheme
@@ -67,5 +79,9 @@ class StructureAdapter {
             focused = node.isFocused,
             origin = domain,
         )
+    }
+
+    private companion object {
+        const val MAX_NODES = 2000
     }
 }

@@ -49,10 +49,11 @@ class CofreAutofillService : AutofillService() {
                         }
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (_: Throwable) {
                         null
                     }
-                if (answered.compareAndSet(false, true)) callback.onSuccess(response)
+                // After a cancel the system no longer expects an answer.
+                if (!signal.isCanceled && answered.compareAndSet(false, true)) callback.onSuccess(response)
             }
         signal.setOnCancelListener { job.cancel() }
     }
@@ -102,16 +103,8 @@ class CofreAutofillService : AutofillService() {
                     Trace.endSection()
                 }
             }
-        val userId = form.usernameId?.let(adapter::idOf)
-        val passwordId = form.passwordId?.let(adapter::idOf)
-        val ids = listOfNotNull(userId, passwordId)
-        return when (plan) {
-            FillPlan.Nothing -> null
-            FillPlan.RequireUnlock -> ResponseBuilder.locked(this, ids, sender(AuthMode.UNLOCK))
-            FillPlan.ManualPicker -> ResponseBuilder.picker(this, ids, sender(AuthMode.PICK))
-            is FillPlan.Datasets ->
-                ResponseBuilder.datasets(this, plan, userId, passwordId) { sender(AuthMode.REAUTH, it) }
-        }
+        val response = ResponsePlan.of(plan, form) ?: return null
+        return ResponseBuilder.build(this, response, adapter::idOf) { mode, entry -> sender(mode, entry) }
     }
 
     private fun a11yThirdParty(): Boolean {
