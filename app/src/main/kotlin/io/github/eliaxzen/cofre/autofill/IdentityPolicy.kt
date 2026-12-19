@@ -30,7 +30,7 @@ sealed interface Identity {
 
 object IdentityPolicy {
     /** Same list as the manifest `<queries>`: a browser outside the allowlist must never become an app link (Ruling 24). */
-    private val BROWSER_CANDIDATES =
+    internal val BROWSER_CANDIDATES =
         setOf(
             "com.android.chrome",
             "org.mozilla.firefox",
