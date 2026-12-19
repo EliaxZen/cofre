@@ -408,7 +408,13 @@ class AutofillAuthActivity : FragmentActivity() {
                 if (mode == AuthMode.REAUTH) {
                     ResponseBuilder.dataset(this@AutofillAuthActivity, plan.specs.single(), req.adapter::idOf, noSender)
                 } else {
-                    ResponseBuilder.build(this@AutofillAuthActivity, plan, req.adapter::idOf, noSender)
+                    ResponseBuilder.build(
+                        this@AutofillAuthActivity,
+                        plan,
+                        req.adapter::idOf,
+                        noSender,
+                        SaveInfoPlanner.spec(req.identity, req.form),
+                    )
                 }
             setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, result))
             finish()

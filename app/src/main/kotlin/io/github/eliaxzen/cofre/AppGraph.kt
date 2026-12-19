@@ -2,6 +2,8 @@ package io.github.eliaxzen.cofre
 
 import android.app.Application
 import io.github.eliaxzen.cofre.autofill.BrowserAllowlist
+import io.github.eliaxzen.cofre.autofill.PendingSaveStore
+import io.github.eliaxzen.cofre.autofill.SaveRateLimiter
 import io.github.eliaxzen.cofre.autofill.domain.PublicSuffixList
 import io.github.eliaxzen.cofre.autofill.domain.SiteMatcher
 import io.github.eliaxzen.cofre.crypto.Argon2idKdf
@@ -52,6 +54,10 @@ class AppGraph(
     private var autoLockMs = SecurityState().autoLockMs
     val autoLock = AutoLock(repo, { autoLockMs }, scope, clocks::elapsedMs)
 
+    /** Credentials parked by onSaveRequest until SaveConfirmActivity takes them (memory only, 120 s). */
+    val pendingSaves = PendingSaveStore(clocks::elapsedMs)
+    val saveRateLimiter = SaveRateLimiter(clocks::elapsedMs)
+
     /** Registered by CofreApp so a process started only by the autofill service also locks on stop (D9, R49). */
     val processLockObserver =
         ProcessLockObserver(
@@ -59,7 +65,10 @@ class AppGraph(
                 autoLock.onAppForeground()
                 clipboard.clearIfDue()
             },
-            onBackground = autoLock::onAppBackground,
+            onBackground = {
+                pendingSaves.clear()
+                autoLock.onAppBackground()
+            },
         )
 
     /** Set by MainActivity onStart/onStop. */

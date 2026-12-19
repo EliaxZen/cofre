@@ -4,9 +4,15 @@ import android.app.assist.AssistStructure
 import android.view.View
 import android.view.autofill.AutofillId
 
-/** One instance per request. Keeps AutofillIds and web info by field index, never the AssistStructure or its nodes. */
-class StructureAdapter {
+/**
+ * One instance per request. Keeps AutofillIds and web info by field index, never the AssistStructure or its nodes.
+ * [captureValues] (save only, R39) also keeps each field's getAutofillValue() text; the holder must call [wipeValues].
+ */
+class StructureAdapter(
+    private val captureValues: Boolean = false,
+) {
     private val autofillIds = ArrayList<AutofillId>()
+    private val values = ArrayList<CharArray?>()
     private val web = ArrayList<Pair<String?, String?>>()
     private var visited = 0
 
@@ -21,12 +27,21 @@ class StructureAdapter {
             // Hostile or huge tree: offer nothing instead of answering late.
             autofillIds.clear()
             web.clear()
+            wipeValues()
             return emptyList()
         }
         return out
     }
 
     fun idOf(index: Int): AutofillId = autofillIds[index]
+
+    /** Text the user typed in the field (a copy the caller owns), null when empty or not text. */
+    fun valueOf(index: Int): CharArray? = values.getOrNull(index)?.takeIf { it.isNotEmpty() }?.copyOf()
+
+    fun wipeValues() {
+        values.forEach { it?.fill('\u0000') }
+        values.clear()
+    }
 
     /** Only the component package is system-attested (R1). */
     fun componentPackage(structure: AssistStructure): String? = structure.activityComponent?.packageName
@@ -60,6 +75,7 @@ class StructureAdapter {
         val tag = html?.tag?.lowercase()
         autofillIds += id
         web += domain to scheme
+        values += if (captureValues) textOf(node) else null
         return FieldInfo(
             id = autofillIds.size - 1,
             hints = node.autofillHints?.toList().orEmpty(),
@@ -80,6 +96,12 @@ class StructureAdapter {
             origin = domain,
         )
     }
+
+    private fun textOf(node: AssistStructure.ViewNode): CharArray? =
+        node.autofillValue
+            ?.takeIf { it.isText }
+            ?.textValue
+            ?.let { cs -> CharArray(cs.length) { cs[it] } }
 
     private companion object {
         const val MAX_NODES = 2000
