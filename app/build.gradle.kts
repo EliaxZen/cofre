@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.baselineprofile)
 }
 
 val appVersion = rootProject.file("version.txt").readText().trim()
@@ -59,6 +60,24 @@ android {
     }
 }
 
+// Perf-only seeder (500 items, unlock timer): only in the variants the baselineprofile plugin adds, never in debug/release.
+androidComponents {
+    finalizeDsl { ext ->
+        listOf("nonMinifiedRelease", "benchmarkRelease").forEach {
+            ext.sourceSets.getByName(it).apply {
+                kotlin.directories.add("src/perfseed/kotlin")
+                manifest.srcFile("src/$it/AndroidManifest.xml")
+            }
+        }
+    }
+}
+
+baselineProfile {
+    // Generate on demand (./gradlew :app:generateBaselineProfile with a device), commit the result under src/main.
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+}
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -74,16 +93,19 @@ dependencies {
     implementation(libs.fragment)
     implementation(libs.biometric)
     implementation(libs.coroutines.android)
-    implementation(libs.bouncycastle)
+    implementation(libs.argon2kt)
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.bouncycastle)
     testImplementation(libs.org.json)
     testImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.bouncycastle)
 }

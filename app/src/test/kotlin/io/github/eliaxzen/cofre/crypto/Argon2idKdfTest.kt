@@ -13,7 +13,7 @@ class Argon2idKdfTest {
     @Test
     fun `argon2id matches RFC 9106 section 5_3`() {
         val out =
-            Argon2idKdf.raw(
+            ReferenceArgon2idKdf.raw(
                 ByteArray(32) { 1 },
                 ByteArray(16) { 2 },
                 KdfParams(32, 3, 4),
@@ -28,8 +28,8 @@ class Argon2idKdfTest {
     fun `derive is deterministic and 32 bytes`() {
         val pw = "senha".toByteArray()
         val salt = ByteArray(16) { it.toByte() }
-        val a = Argon2idKdf.derive(pw, salt, KdfParams.MIN)
-        val b = Argon2idKdf.derive(pw, salt, KdfParams.MIN)
+        val a = ReferenceArgon2idKdf.derive(pw, salt, KdfParams.MIN)
+        val b = ReferenceArgon2idKdf.derive(pw, salt, KdfParams.MIN)
         assertEquals(32, a.size)
         assertArrayEquals(a, b)
     }

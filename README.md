@@ -65,7 +65,18 @@ Se o fingerprint mudar numa versão futura, não instale.
 
 Metas: abertura a frio abaixo de 1 s, desbloqueio abaixo de 1 s, 60 a 120 fps sem quedas. O Argon2id é calibrado para 500 a 800 ms no aparelho.
 
-> Números medidos: PENDENTE, a preencher depois das medições no aparelho (aparelho, versão do Android, abertura a frio, desbloqueio, parâmetros do Argon2id).
+Medido em um POCO X7 Pro (Android 17, tela de até 120 Hz), com o release assinado com a chave de debug e um cofre de 500 itens:
+
+| Medida | Meta | Resultado |
+| --- | --- | --- |
+| Abertura a frio (`am start -W -S`, 5 vezes) | < 1 s | mediana 235 ms (223 a 583 ms) com o Baseline Profile compilado; 264 ms (225 a 377 ms) sem compilar |
+| Desbloqueio por senha, 500 itens | < 1 s | 698 a 810 ms em 6 medições (Argon2id 667 a 740 ms, t = 13) |
+| Quadros com jank na rolagem da lista (`dumpsys gfxinfo`) | < 1 % | só rolagem: mediana 0,83 % em 5 execuções (0,59; 0,76; 0,83; 1,05; 1,08 %), duas delas acima de 1 %; 99º percentil de 13 ms. A primeira medição (1,28 %) incluía abrir um item e voltar, então não é comparável |
+| Taxa de atualização | máxima da tela | 120 Hz ativos com o app em primeiro plano |
+
+Biblioteca do Argon2id: a escolha seguiu o critério do projeto (maior `t` em até 800 ms, m = 64 MiB, p = 1, mediana de 5 execuções neste aparelho). O argon2kt 1.6.0 (nativo) chega a t = 10 em 610 ms. O BouncyCastle 1.87 (Java puro) passa de 800 ms já em t = 2 (752 ms em t = 2, 1093 ms em t = 3). Por isso o app usa o argon2kt. O BouncyCastle ficou só nos testes, como referência: o vetor do RFC 9106 roda na JVM com ele, e os testes instrumentados conferem que o argon2kt dá o mesmo resultado, inclusive no vetor do `phc-winner-argon2`.
+
+O `t` é calibrado ao criar o cofre: duas medições em t = 4, vale a mais lenta, e o alvo é 600 ms (um terço da janela de 500 a 800 ms), porque a CPU varia cerca de 30 % entre a medição e o desbloqueio. No aparelho isso deu t = 13 e uma derivação de 667 a 740 ms. O `t` fica gravado no cabeçalho. Jank: tirar o blur (Haze) da barra deu mediana 0,69 % (3 execuções: 0,69; 0,69; 1,04 %) e limitar a renderização a 60 fps deu mediana 1,63 % (0,55; 1,63; 2,25 %). A causa da variação entre execuções não foi identificada. Para repetir o benchmark: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.eliaxzen.cofre.perf.Argon2BenchmarkTest`. O Baseline Profile fica em `app/src/release/generated/baselineProfiles`; para regerar, com o aparelho conectado e desbloqueado: `./gradlew :app:generateReleaseBaselineProfile`.
 
 ## Compilar
 
@@ -81,7 +92,7 @@ Requisitos: JDK 17 e Android SDK (compileSdk 37). O wrapper do Gradle baixa o Gr
 As dependências são verificadas: `gradle/verification-metadata.xml` guarda o SHA-256 de cada artefato e os `*.lockfile` travam as versões resolvidas. Se uma dependência não bate, o build falha. Para atualizar uma dependência, regenere os dois e revise o diff. Os PRs do Dependabot falham na verificação até que `verification-metadata.xml` e os lockfiles sejam regenerados com esse mesmo comando:
 
 ```
-./gradlew --write-locks --write-verification-metadata sha256 help assembleRelease testDebugUnitTest lint ktlintCheck assembleDebug assembleDebugAndroidTest :app:dependencies
+./gradlew --write-locks --write-verification-metadata sha256 help assembleRelease testDebugUnitTest lint ktlintCheck assembleDebug assembleDebugAndroidTest :baselineprofile:assemble :app:assembleBenchmarkRelease :app:assembleNonMinifiedRelease :app:dependencies
 ```
 
 ## Como as releases funcionam
