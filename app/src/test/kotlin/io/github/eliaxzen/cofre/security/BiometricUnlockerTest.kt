@@ -158,6 +158,46 @@ class BiometricUnlockerTest {
         }
 
     @Test
+    fun `unlock retries the notification when bio bin is already gone`() =
+        runTest {
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            key.decryptError = SoftKey.Invalidated()
+            var calls = 0
+            val v = vault(key, onInvalidated = { if (++calls == 1) throw IllegalStateException("write failed") })
+            assertNull(v.unlock())
+            assertNull(v.unlock())
+            assertEquals(2, calls)
+        }
+
+    @Test
+    fun `unlock rethrows cancellation from onInvalidated`() =
+        runTest {
+            File(tmp.root, "bio.bin").writeBytes(ByteArray(5) { 3 })
+            var thrown: Throwable? = null
+            try {
+                vault(SoftKey(), onInvalidated = { throw CancellationException("x") }).unlock()
+            } catch (e: CancellationException) {
+                thrown = e
+            }
+            assertNotNull(thrown)
+        }
+
+    @Test
+    fun `garbage blob and missing key notify`() =
+        runTest {
+            var calls = 0
+            File(tmp.root, "bio.bin").writeBytes(ByteArray(5) { 3 })
+            assertNull(vault(SoftKey(), onInvalidated = { calls++ }).unlock())
+            assertEquals(1, calls)
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            key.missing = true
+            assertNull(vault(key, onInvalidated = { calls++ }).unlock())
+            assertEquals(2, calls)
+        }
+
+    @Test
     fun `enable recreates the key after KeyPermanentlyInvalidatedException`() =
         runTest {
             val key = SoftKey().apply { invalidatedEncrypts = 1 }

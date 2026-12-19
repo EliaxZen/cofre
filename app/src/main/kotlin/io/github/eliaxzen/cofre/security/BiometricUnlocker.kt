@@ -40,7 +40,7 @@ internal class BioVault(
     private val dir: File,
     private val auth: suspend (Cipher, String) -> Cipher?,
     /** Runs after [unlock] disabled biometrics for good, so the caller can persist `biometricEnabled=false`. */
-    private val onInvalidated: suspend () -> Unit = {},
+    private val onInvalidated: suspend () -> Unit,
 ) {
     private val file get() = File(dir, "bio.bin")
 
@@ -79,7 +79,7 @@ internal class BioVault(
 
     /** Returns the vault key (caller wipes it) or null on cancel, failure or invalidation. */
     suspend fun unlock(title: String = "Desbloquear o Cofre"): ByteArray? {
-        if (!file.exists()) return null
+        if (!file.exists()) return disableAndNull()
         return try {
             val (iv, ct) = BioBlob.decode(file.readBytes()) ?: return disableAndNull()
             val cipher = auth(key.decryptCipher(iv), title) ?: return null
@@ -101,7 +101,13 @@ internal class BioVault(
 
     private suspend fun disableAndNull(): ByteArray? {
         disable()
-        runCatching { onInvalidated() }
+        try {
+            onInvalidated()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // best effort: the next unlock without bio.bin retries the notification
+        }
         return null
     }
 
@@ -117,7 +123,7 @@ class BiometricUnlocker(
     private val activity: FragmentActivity,
     key: BiometricKey,
     dir: File,
-    onInvalidated: suspend () -> Unit = {},
+    onInvalidated: suspend () -> Unit,
 ) {
     private val vault = BioVault(key, dir, { cipher, title -> prompt(cipher, title) }, onInvalidated)
 
