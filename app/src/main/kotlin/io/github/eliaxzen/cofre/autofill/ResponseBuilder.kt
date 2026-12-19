@@ -38,7 +38,7 @@ object ResponseBuilder {
             }
         }
 
-    private fun dataset(
+    internal fun dataset(
         ctx: Context,
         s: DatasetSpec,
         idOf: (Int) -> AutofillId,
