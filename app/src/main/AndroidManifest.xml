@@ -54,7 +54,7 @@
 
         <activity
             android:name=".autofill.AutofillAuthActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection|keyboard"
             android:excludeFromRecents="true"
             android:exported="false"
             android:noHistory="true"
