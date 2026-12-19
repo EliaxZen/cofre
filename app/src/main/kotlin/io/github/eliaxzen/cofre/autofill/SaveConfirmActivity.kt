@@ -269,7 +269,7 @@ class SaveConfirmActivity : FragmentActivity() {
     override fun onDestroy() {
         pending?.wipe()
         pending = null
-        graph.pendingSaves.clear()
+        // B9: take() already consumed our token; clearing the slot here would drop another app's newer pending save.
         lockIfEphemeral()
         super.onDestroy()
     }
