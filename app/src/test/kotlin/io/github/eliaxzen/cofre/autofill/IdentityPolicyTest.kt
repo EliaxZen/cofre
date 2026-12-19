@@ -25,8 +25,11 @@ class IdentityPolicyTest {
     }
 
     @Test
-    fun `T3 browser package with other cert is plain app and domain ignored`() {
-        assertEquals(Identity.App(chrome, setOf("outro")), r(certs = setOf("outro")))
+    fun `Ruling 24 candidate browser outside the allowlist is denied`() {
+        val d = denied(DenyReason.UNTRUSTED_BROWSER)
+        assertEquals(d, r(certs = setOf("outro")))
+        assertEquals(d, r(pkg = "org.mozilla.firefox"))
+        assertEquals(Identity.App("com.fake.app", setOf("c1")), r(pkg = "com.fake.app"))
     }
 
     @Test

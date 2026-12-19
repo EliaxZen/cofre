@@ -110,7 +110,7 @@ class CofreAutofillService : AutofillService() {
             val pkg = (who as? Identity.App)?.pkg ?: (who as? Identity.Web)?.browserPkg
             if (link == null || pkg == null || pw.size > MAX_SAVE_CHARS || (username?.size ?: 0) > MAX_SAVE_CHARS) return null
             if (!graph.saveRateLimiter.allow(pkg)) return null
-            val token = graph.pendingSaves.put(PendingSave(who, username?.copyOf(), pw.copyOf(), graph.clocks.elapsedMs()))
+            val token = graph.putPending(PendingSave(who, username?.copyOf(), pw.copyOf(), graph.clocks.elapsedMs()))
             val flags = PendingIntent.FLAG_IMMUTABLE
             return PendingIntent
                 .getActivity(this, requestCodes.getAndIncrement(), SaveConfirmActivity.intent(this, token), flags)
@@ -125,10 +125,14 @@ class CofreAutofillService : AutofillService() {
     private fun parseForm(
         adapter: StructureAdapter,
         structure: AssistStructure,
-    ): ParsedForm? =
-        FormParser
-            .parse(adapter.fields(structure))
-            ?.takeIf { it.usernameId != null || it.passwordId != null || it.newPasswordIds.isNotEmpty() }
+    ): ParsedForm? {
+        val form =
+            FormParser
+                .parse(adapter.fields(structure))
+                ?.takeIf { it.usernameId != null || it.passwordId != null || it.newPasswordIds.isNotEmpty() }
+        if (form == null) adapter.wipeValues() else adapter.keepOnly(listOfNotNull(form.usernameId, form.passwordId) + form.newPasswordIds)
+        return form
+    }
 
     private fun identityOf(
         adapter: StructureAdapter,

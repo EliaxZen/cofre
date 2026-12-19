@@ -9,7 +9,7 @@ fun interface BrowserTrust {
     ): Boolean
 }
 
-enum class DenyReason { OWN_PACKAGE, COMPAT_MODE, UNVERIFIABLE, INSTANT_APP, BROWSER_WITHOUT_WEB_DOMAIN }
+enum class DenyReason { OWN_PACKAGE, COMPAT_MODE, UNVERIFIABLE, INSTANT_APP, BROWSER_WITHOUT_WEB_DOMAIN, UNTRUSTED_BROWSER }
 
 sealed interface Identity {
     data class App(
@@ -29,6 +29,19 @@ sealed interface Identity {
 }
 
 object IdentityPolicy {
+    /** Same list as the manifest `<queries>`: a browser outside the allowlist must never become an app link (Ruling 24). */
+    private val BROWSER_CANDIDATES =
+        setOf(
+            "com.android.chrome",
+            "org.mozilla.firefox",
+            "com.brave.browser",
+            "com.microsoft.emmx",
+            "com.sec.android.app.sbrowser",
+            "com.mi.globalbrowser",
+            "com.android.browser",
+            "com.duckduckgo.mobile.android",
+        )
+
     @Suppress("LongParameterList")
     fun resolve(
         pkg: String?,
@@ -46,7 +59,9 @@ object IdentityPolicy {
         if (certs.isNullOrEmpty()) return Identity.Denied(DenyReason.UNVERIFIABLE)
         if (isInstantApp) return Identity.Denied(DenyReason.INSTANT_APP)
         // Só navegador confiável (pacote + certs) pode alegar domínio web; qualquer outro app é identificado pelo pacote.
-        if (!trust.isTrusted(pkg, certs)) return Identity.App(pkg, certs)
+        if (!trust.isTrusted(pkg, certs)) {
+            return if (pkg in BROWSER_CANDIDATES) Identity.Denied(DenyReason.UNTRUSTED_BROWSER) else Identity.App(pkg, certs)
+        }
         val host = webDomain?.let { HostNormalizer.normalize(it) }
         val scheme = webScheme?.lowercase()
         return if (host != null && (scheme == "https" || scheme == "http")) {

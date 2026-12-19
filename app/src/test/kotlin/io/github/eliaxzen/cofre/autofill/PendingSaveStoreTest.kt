@@ -60,4 +60,15 @@ class PendingSaveStoreTest {
         assertArrayEquals(CharArray(5), second.password)
         assertNull(store.take(t2))
     }
+
+    @Test
+    fun `expire zeroes only after the ttl`() {
+        val p = pending()
+        store.put(p)
+        store.expire()
+        assertEquals('s', p.password[0])
+        now += 120_000L
+        store.expire()
+        assertArrayEquals(CharArray(7), p.password)
+    }
 }

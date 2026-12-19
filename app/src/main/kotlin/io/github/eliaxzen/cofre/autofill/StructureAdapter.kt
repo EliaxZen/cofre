@@ -38,6 +38,16 @@ class StructureAdapter(
     /** Text the user typed in the field (a copy the caller owns), null when empty or not text. */
     fun valueOf(index: Int): CharArray? = values.getOrNull(index)?.takeIf { it.isNotEmpty() }?.copyOf()
 
+    /** Only the username and password fields may keep a value (R39); everything else is zeroed right away. */
+    fun keepOnly(ids: Collection<Int>) {
+        values.forEachIndexed { i, v ->
+            if (i !in ids) {
+                v?.fill('\u0000')
+                values[i] = null
+            }
+        }
+    }
+
     fun wipeValues() {
         values.forEach { it?.fill('\u0000') }
         values.clear()

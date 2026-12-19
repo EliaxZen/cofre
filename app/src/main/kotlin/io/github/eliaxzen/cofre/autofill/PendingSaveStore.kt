@@ -47,6 +47,13 @@ class PendingSaveStore(
         return p
     }
 
+    /** Zeroes the slot if its TTL has passed; safe to call at any time. */
+    @Synchronized
+    fun expire() {
+        val p = current ?: return
+        if (clock() - p.createdAtMs >= ttlMs) clear()
+    }
+
     @Synchronized
     fun clear() {
         current?.wipe()

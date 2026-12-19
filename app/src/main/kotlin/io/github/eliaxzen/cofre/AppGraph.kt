@@ -2,6 +2,7 @@ package io.github.eliaxzen.cofre
 
 import android.app.Application
 import io.github.eliaxzen.cofre.autofill.BrowserAllowlist
+import io.github.eliaxzen.cofre.autofill.PendingSave
 import io.github.eliaxzen.cofre.autofill.PendingSaveStore
 import io.github.eliaxzen.cofre.autofill.SaveRateLimiter
 import io.github.eliaxzen.cofre.autofill.domain.PublicSuffixList
@@ -18,17 +19,21 @@ import io.github.eliaxzen.cofre.vault.SecurityState
 import io.github.eliaxzen.cofre.vault.SecurityStateStore
 import io.github.eliaxzen.cofre.vault.SystemClocks
 import io.github.eliaxzen.cofre.vault.VaultRepository
+import io.github.eliaxzen.cofre.vault.VaultState
 import io.github.eliaxzen.cofre.vault.VaultStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
+
+private const val PENDING_TTL_MS = 120_000L
 
 /** Manual dependency graph, one per process. BiometricUnlocker needs an Activity, so it lives in MainActivity. */
 class AppGraph(
@@ -56,6 +61,17 @@ class AppGraph(
 
     /** Credentials parked by onSaveRequest until SaveConfirmActivity takes them (memory only, 120 s). */
     val pendingSaves = PendingSaveStore(clocks::elapsedMs)
+
+    /** Parks the save and expires it actively: the arrays are zeroed at the TTL even if nobody asks for them. */
+    fun putPending(p: PendingSave): String {
+        val token = pendingSaves.put(p)
+        scope.launch {
+            delay(PENDING_TTL_MS + 1)
+            pendingSaves.expire()
+        }
+        return token
+    }
+
     val saveRateLimiter = SaveRateLimiter(clocks::elapsedMs)
 
     /** Registered by CofreApp so a process started only by the autofill service also locks on stop (D9, R49). */
@@ -96,6 +112,8 @@ class AppGraph(
 
     init {
         scope.launch { refreshSecurity() }
+        // Every lock path (timeout, manual, ephemeral, background) ends here: nothing may outlive an open vault (R35).
+        scope.launch { repo.state.collect { if (it !is VaultState.Unlocked) pendingSaves.clear() } }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             browsers
             itemMatcher
