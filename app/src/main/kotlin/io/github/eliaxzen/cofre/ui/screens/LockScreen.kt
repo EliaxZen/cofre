@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.eliaxzen.cofre.AppGraph
 import io.github.eliaxzen.cofre.crypto.wipe
 import io.github.eliaxzen.cofre.security.Backoff
@@ -34,6 +36,7 @@ import io.github.eliaxzen.cofre.ui.components.CofreTextField
 import io.github.eliaxzen.cofre.ui.components.Haptics
 import io.github.eliaxzen.cofre.ui.components.PrimaryButton
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
+import io.github.eliaxzen.cofre.vault.PasswordRequiredException
 import io.github.eliaxzen.cofre.vault.UnlockResult
 import io.github.eliaxzen.cofre.vault.passwordRequired
 import kotlinx.coroutines.CancellationException
@@ -67,11 +70,15 @@ fun LockScreen(
     var bioBusy by remember { mutableStateOf(false) }
     var waitEnd by remember { mutableLongStateOf(backoffEnd(graph)) }
     var remainingMs by remember { mutableLongStateOf(0L) }
-    val bioReady =
-        remember {
-            val s = graph.security.read()
-            s.biometricEnabled && unlocker.isAvailable() && !graph.clocks.passwordRequired(s)
-        }
+
+    fun bioAllowed(): Boolean {
+        val s = graph.security.read()
+        return s.biometricEnabled && unlocker.isAvailable() && !graph.clocks.passwordRequired(s)
+    }
+
+    var bioReady by remember { mutableStateOf(bioAllowed()) }
+    // The screen can stay composed for days: re-check the reboot / 72 h rule whenever the app comes back.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bioReady = bioAllowed() }
     val accessibilityRisk = remember { PlatformHardening.thirdPartyAccessibilityActive(context) }
 
     DisposableEffect(Unit) { onDispose { pw.fill('\u0000') } }
@@ -86,6 +93,8 @@ fun LockScreen(
 
     fun unlockWithBiometrics() {
         if (bioBusy) return
+        bioReady = bioAllowed()
+        if (!bioReady) return
         bioBusy = true
         graph.autoLock.suspendFor {
             try {
@@ -94,6 +103,8 @@ fun LockScreen(
                     graph.repo.unlockWithKey(vk)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (_: PasswordRequiredException) {
+                    bioReady = false // the repository refused: only the master password opens the vault now
                 } catch (_: Exception) {
                     // stale or rejected key: stay locked, the password field is still there
                 } finally {

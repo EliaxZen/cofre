@@ -54,7 +54,7 @@ class AutoLockTest {
         ): ImportResult = ImportResult.Ok
     }
 
-    private fun TestScope.make(repo: FakeRepo) = AutoLock(repo, { 1_000L }, this)
+    private fun TestScope.make(repo: FakeRepo) = AutoLock(repo, { 1_000L }, this, { testScheduler.currentTime })
 
     @Test
     fun `background locks`() =
@@ -147,7 +147,7 @@ class AutoLockTest {
                 kotlinx.coroutines.CoroutineScope(
                     kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(testScheduler) + quiet,
                 )
-            val lock = AutoLock(repo, { 1_000L }, scope)
+            val lock = AutoLock(repo, { 1_000L }, scope, { 0L })
             lock.suspendFor { error("picker failed") }
             runCurrent()
             lock.onAppBackground()
@@ -183,5 +183,52 @@ class AutoLockTest {
             assertEquals(1, repo.locks)
             lock.onAppBackground()
             assertEquals(2, repo.locks)
+        }
+
+    @Test
+    fun `foreground after the ceiling elapsed in device sleep locks`() =
+        runTest {
+            val repo = FakeRepo()
+            var now = 0L
+            val lock = AutoLock(repo, { 1_000L }, this, { now })
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            lock.onAppBackground()
+            now = 5 * 60 * 1000L // delay() never fired: the device slept
+            lock.onAppForeground()
+            assertEquals(1, repo.locks)
+        }
+
+    @Test
+    fun `foreground before the ceiling keeps the vault open`() =
+        runTest {
+            val repo = FakeRepo()
+            var now = 0L
+            val lock = AutoLock(repo, { 1_000L }, this, { now })
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            lock.onAppBackground()
+            now = 5 * 60 * 1000L - 1
+            lock.onAppForeground()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(0, repo.locks)
+        }
+
+    @Test
+    fun `block that ends after the ceiling in device sleep locks`() =
+        runTest {
+            val repo = FakeRepo()
+            var now = 0L
+            val lock = AutoLock(repo, { 1_000L }, this, { now })
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            lock.suspendFor { gate.await() }
+            runCurrent()
+            now = 5 * 60 * 1000L
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(1, repo.locks)
         }
 }
