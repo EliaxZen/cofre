@@ -64,6 +64,8 @@ android {
 androidComponents {
     finalizeDsl { ext ->
         listOf("nonMinifiedRelease", "benchmarkRelease").forEach {
+            // Own package: the generator's `pm clear` must never reach the real app (or its vault).
+            ext.buildTypes.getByName(it).applicationIdSuffix = ".perf"
             ext.sourceSets.getByName(it).apply {
                 kotlin.directories.add("src/perfseed/kotlin")
                 manifest.srcFile("src/$it/AndroidManifest.xml")

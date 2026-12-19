@@ -41,7 +41,7 @@ class AppGraph(
     /** In-memory copy: onUserInteraction runs per touch on the main thread, so it must not read the file. */
     @Volatile
     private var autoLockMs = SecurityState().autoLockMs
-    val autoLock = AutoLock(repo, { autoLockMs }, scope)
+    val autoLock = AutoLock(repo, { autoLockMs }, scope, clocks::elapsedMs)
 
     init {
         scope.launch(Dispatchers.IO) { autoLockMs = security.read().autoLockMs }

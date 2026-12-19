@@ -1,6 +1,7 @@
 package io.github.eliaxzen.cofre.vault
 
 import io.github.eliaxzen.cofre.crypto.Kdf
+import io.github.eliaxzen.cofre.security.UnlockPolicy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -255,6 +256,26 @@ class FileVaultRepositoryTest {
             val r = repo()
             r.create(strong.toCharArray())
             val k = r.currentVaultKeyCopy()!!
+            r.lock()
+            r.unlockWithKey(k)
+            assertTrue(r.state.value is VaultState.Unlocked)
+        }
+
+    @Test
+    fun `unlockWithKey refuses after 72h and after reboot`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            val k = r.currentVaultKeyCopy()!!
+            r.lock()
+            clock.elapsed += UnlockPolicy.MAX_AGE_MS
+            assertTrue(runCatching { r.unlockWithKey(k) }.exceptionOrNull() is PasswordRequiredException)
+            assertEquals(VaultState.Locked, r.state.value)
+            clock.elapsed -= UnlockPolicy.MAX_AGE_MS
+            clock.boot += 1
+            assertTrue(runCatching { r.unlockWithKey(k) }.exceptionOrNull() is PasswordRequiredException)
+            assertEquals(VaultState.Locked, r.state.value)
+            r.unlock(strong.toCharArray()) // password unlock resets the rule
             r.lock()
             r.unlockWithKey(k)
             assertTrue(r.state.value is VaultState.Unlocked)

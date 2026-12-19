@@ -47,7 +47,7 @@ interface VaultRepository {
 
     suspend fun unlock(password: CharArray): UnlockResult
 
-    /** Caller keeps ownership of [vk]; the repository copies it. */
+    /** Caller keeps ownership of [vk]; the repository copies it. Throws [PasswordRequiredException] when the reboot / 72 h rule applies. */
     suspend fun unlockWithKey(vk: ByteArray)
 
     fun currentVaultKeyCopy(): ByteArray?
@@ -70,3 +70,6 @@ interface VaultRepository {
         password: CharArray,
     ): ImportResult
 }
+
+/** The master password is required again (reboot or 72 h): the biometric path must not open the vault. */
+class PasswordRequiredException : Exception("Master password required")

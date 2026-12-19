@@ -203,6 +203,8 @@ class FileVaultRepository(
     override suspend fun unlockWithKey(vk: ByteArray) {
         mutex.withLock {
             withContext(io) {
+                // Re-checked here, not only in the UI: the lock screen can stay composed for days (reboot / 72 h rule).
+                if (clock.passwordRequired(sec.read())) throw PasswordRequiredException()
                 val gen = currentGen()
                 val copy = vk.copyOf()
                 val o =

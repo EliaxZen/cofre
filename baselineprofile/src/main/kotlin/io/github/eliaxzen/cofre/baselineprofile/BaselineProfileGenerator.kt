@@ -47,7 +47,7 @@ class BaselineProfileGenerator {
     private fun androidx.benchmark.macro.MacrobenchmarkScope.seed() {
         device.executeShellCommand("pm clear $PACKAGE")
         device.executeShellCommand(
-            "am broadcast -W -a io.github.eliaxzen.cofre.perfseed.SEED -n $PACKAGE/.perfseed.PerfSeedReceiver --es pw $testPassword --ei n 60",
+            "am broadcast -W -a io.github.eliaxzen.cofre.perfseed.SEED -n $PACKAGE/io.github.eliaxzen.cofre.perfseed.PerfSeedReceiver --es pw $testPassword --ei n 60",
         )
         killProcess()
     }
@@ -56,7 +56,8 @@ class BaselineProfileGenerator {
     private val testPassword = List(24) { ('a'..'z') + ('A'..'Z') + ('0'..'9') }.joinToString("") { it.random().toString() }
 
     private companion object {
-        const val PACKAGE = "io.github.eliaxzen.cofre"
+        // Perf variants only (applicationIdSuffix .perf): never the real app id, because the seed runs `pm clear`.
+        const val PACKAGE = "io.github.eliaxzen.cofre.perf"
         const val TIMEOUT = 15_000L
     }
 }
