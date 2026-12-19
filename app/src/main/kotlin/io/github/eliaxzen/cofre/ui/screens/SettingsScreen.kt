@@ -242,18 +242,22 @@ fun SettingsScreen(
         saf({ createLauncher.launch("cofre-backup-${LocalDate.now()}.cofre") }) { uri ->
             try {
                 // Provider I/O (possibly cloud-backed) stays off the main thread.
+                // Only a write that did not finish (open/write/flush/close) may delete the document.
                 val written =
                     withContext(Dispatchers.IO) {
-                        val out = context.contentResolver.openOutputStream(uri, "wt")
-                        if (out == null) {
-                            false
-                        } else {
-                            out.use { graph.repo.exportTo(it) }
-                            true
+                        var done = false
+                        try {
+                            val out = context.contentResolver.openOutputStream(uri, "wt")
+                            if (out != null) {
+                                out.use { graph.repo.exportTo(it) }
+                                done = true
+                            }
+                        } finally {
+                            if (!done) discardExport(context, uri)
                         }
+                        done
                     }
                 if (!written) {
-                    discardExport(context, uri)
                     fail("Não foi possível gravar o arquivo.")
                 } else {
                     message = "Backup exportado. Ele só abre com a senha mestra atual."
@@ -262,7 +266,6 @@ fun SettingsScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                discardExport(context, uri)
                 fail("Não foi possível exportar o backup.")
             }
         }
