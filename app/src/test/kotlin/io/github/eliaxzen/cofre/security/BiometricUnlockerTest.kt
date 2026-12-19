@@ -237,4 +237,42 @@ class BiometricUnlockerTest {
             assertNotNull(thrown)
             assertEquals(true, File(tmp.root, "bio.bin").exists())
         }
+
+    @Test
+    fun `unlock keeps bio bin on transient generic failure`() =
+        runTest {
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            key.decryptError = IllegalStateException("transient")
+            var notified = 0
+            assertNull(vault(key, onInvalidated = { notified++ }).unlock())
+            assertTrue(File(tmp.root, "bio.bin").exists())
+            assertEquals(0, key.deleted)
+            assertEquals(0, notified)
+        }
+
+    @Test
+    fun `unlock keeps bio bin when doFinal throws a generic exception`() =
+        runTest {
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            var notified = 0
+            val v = vault(key, onInvalidated = { notified++ }) { _, _ -> throw IllegalStateException("not authenticated") }
+            assertNull(v.unlock())
+            assertTrue(File(tmp.root, "bio.bin").exists())
+            assertEquals(0, notified)
+        }
+
+    @Test
+    fun `unlock disables on AEADBadTagException from tampered ciphertext`() =
+        runTest {
+            val key = SoftKey()
+            assertTrue(vault(key).enable(ByteArray(32) { 1 }))
+            val f = File(tmp.root, "bio.bin")
+            f.writeBytes(f.readBytes().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() })
+            var notified = 0
+            assertNull(vault(key, onInvalidated = { notified++ }).unlock())
+            assertFalse(f.exists())
+            assertEquals(1, notified)
+        }
 }
