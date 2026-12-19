@@ -89,6 +89,10 @@ Requisitos: JDK 17 e Android SDK (compileSdk 37). O wrapper do Gradle baixa o Gr
 ./gradlew assembleRelease      # release (sem assinatura, a menos que COFRE_KEYSTORE_PATH exista)
 ```
 
+A CI monta e testa o release sem nenhum secret e só depois assina o APK, num passo isolado com `apksigner`.
+
+Benchmark e Baseline Profile: as variantes `benchmarkRelease` e `nonMinifiedRelease` usam o pacote `io.github.eliaxzen.cofre.perf` (sufixo `.perf`) e trazem o `PerfSeedReceiver`, que cria um cofre de teste com `pm clear` e só aceita broadcast do `adb shell` (permissão `DUMP`). **Nunca rode o benchmark nem o gerador de Baseline Profile num aparelho com o cofre real**: use um aparelho ou emulador de teste. O perfil gerado fica em `app/src/release/generated/baselineProfiles` e vale para o release real, porque os arquivos de perfil citam classes e não o id do pacote.
+
 As dependências são verificadas: `gradle/verification-metadata.xml` guarda o SHA-256 de cada artefato e os `*.lockfile` travam as versões resolvidas. Se uma dependência não bate, o build falha. Para atualizar uma dependência, regenere os dois e revise o diff. Os PRs do Dependabot falham na verificação até que `verification-metadata.xml` e os lockfiles sejam regenerados com esse mesmo comando:
 
 ```
