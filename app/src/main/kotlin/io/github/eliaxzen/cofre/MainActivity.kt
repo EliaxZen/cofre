@@ -26,7 +26,10 @@ class MainActivity : FragmentActivity() {
     private val processObserver =
         object : DefaultLifecycleObserver {
             // Without onStart a SAF/BiometricPrompt round trip would leave the deferred lock armed.
-            override fun onStart(owner: LifecycleOwner) = graph.autoLock.onAppForeground()
+            override fun onStart(owner: LifecycleOwner) {
+                graph.autoLock.onAppForeground()
+                graph.clipboard.clearIfDue()
+            }
 
             override fun onStop(owner: LifecycleOwner) = graph.autoLock.onAppBackground()
         }
