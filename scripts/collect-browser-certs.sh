@@ -59,7 +59,7 @@ for pkg in "$@"; do
       esac
       hex=$(printf '%s' "$line" | sed -n 's/.*digest: *\([0-9a-fA-F]\{64\}\).*/\1/p' | tr 'A-F' 'a-f')
       echo "$rank ${min:--}-${max:--} $hex"
-    done | sort -k1,1nr -k2,2 -u)
+    done | sort -k1,1nr -k2,2 -k3,3 -u)
   top=$(printf '%s\n' "$rows" | head -n1 | cut -d' ' -f1)
   top_rows=$(printf '%s\n' "$rows" | sed -n "s/^$top //p")
   [ "$(printf '%s\n' "$top_rows" | cut -d' ' -f1 | sort -u | wc -l)" -le 1 ] ||
