@@ -31,7 +31,7 @@ object SaveInfoPlanner {
         identity: Identity,
         form: ParsedForm,
     ): SaveSpec? {
-        if (SaveDecision.linksFor(identity) == null) return null
+        if (SaveDecision.linksFor(identity) == null || !SaveDecision.allowed(identity, form)) return null
         val plan = plan(form) ?: return null
         val required =
             when (plan.requiredRoles.first()) {

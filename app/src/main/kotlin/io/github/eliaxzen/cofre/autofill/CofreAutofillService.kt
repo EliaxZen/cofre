@@ -94,7 +94,7 @@ class CofreAutofillService : AutofillService() {
                 val form = parseForm(adapter, ctx.structure) ?: continue
                 val who = identityOf(adapter, ctx.structure, form, false, graph)
                 if (identity == null) {
-                    if (who is Identity.Denied) return null
+                    if (who is Identity.Denied || !SaveDecision.allowed(who, form)) return null
                     val pw = SaveInfoPlanner.passwordIdOf(form)?.let(adapter::valueOf) ?: continue
                     identity = who
                     password = pw

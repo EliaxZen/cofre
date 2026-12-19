@@ -5,6 +5,7 @@ import io.github.eliaxzen.cofre.vault.Category
 import io.github.eliaxzen.cofre.vault.ItemLinks
 import io.github.eliaxzen.cofre.vault.VaultItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,16 @@ class SaveDecisionTest {
             )
         assertEquals(listOf("w"), SaveDecision.existing(items, web, "ana").map { it.id })
         assertTrue(SaveDecision.existing(items, app, "ana").isEmpty())
+    }
+
+    @Test
+    fun `M1 web origin is saved only for an allowlisted browser identity`() {
+        val webForm = ParsedForm(0, 1, emptyList(), "banco.com")
+        val nativeForm = ParsedForm(0, 1, emptyList(), null)
+        assertFalse(SaveDecision.allowed(app, webForm))
+        assertTrue(SaveDecision.allowed(web, webForm))
+        assertTrue(SaveDecision.allowed(app, nativeForm))
+        assertNull(SaveInfoPlanner.spec(app, webForm))
     }
 
     @Test

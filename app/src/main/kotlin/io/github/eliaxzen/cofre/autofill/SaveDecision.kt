@@ -15,6 +15,15 @@ object SaveDecision {
             is Identity.Denied -> null
         }
 
+    /**
+     * Ruling 27 (M1): a form with a web origin from a requester that is not an allowlisted browser is the app's own claim
+     * (WebView, or a browser we do not know): saving would bind the item to the whole app. No SaveInfo, no pending save.
+     */
+    fun allowed(
+        identity: Identity,
+        form: ParsedForm,
+    ): Boolean = form.origin == null || identity is Identity.Web
+
     /** Logins with the same link and the same non-empty username: the only items "update" may offer. */
     fun existing(
         items: List<VaultItem>,
