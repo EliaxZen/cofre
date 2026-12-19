@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -135,6 +134,7 @@ fun AppNav(
     LaunchedEffect(target, current?.destination?.route) {
         val route = current?.destination?.route ?: return@LaunchedEffect
         val ok = if (target == Routes.LIST) route !in setOf(Routes.SETUP, Routes.LOCK) else route == target
-        if (!ok) nav.navigate(target) { popUpTo(nav.graph.findStartDestination().id) { inclusive = true } }
+        // The graph id pops every entry, even when the start destination already left the stack.
+        if (!ok) nav.navigate(target) { popUpTo(nav.graph.id) { inclusive = true } }
     }
 }

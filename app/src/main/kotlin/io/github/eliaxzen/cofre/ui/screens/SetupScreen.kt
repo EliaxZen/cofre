@@ -1,5 +1,6 @@
 package io.github.eliaxzen.cofre.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -109,10 +110,19 @@ fun SetupScreen(graph: AppGraph) {
         pending[0] = result
         error = null
         graph.autoLock.suspendFor {
-            picker.launch(arrayOf("*/*"))
-            val uri = result.await() ?: return@suspendFor
-            val bytes = withContext(Dispatchers.IO) { readBackup(context, uri) }
-            if (bytes == null) error = "Não foi possível ler o arquivo." else backup = bytes
+            try {
+                try {
+                    picker.launch(arrayOf("*/*"))
+                } catch (_: ActivityNotFoundException) {
+                    error = "Nenhum seletor de arquivos disponível neste aparelho."
+                    return@suspendFor
+                }
+                val uri = result.await() ?: return@suspendFor
+                val bytes = withContext(Dispatchers.IO) { readBackup(context, uri) }
+                if (bytes == null) error = "Não foi possível ler o arquivo." else backup = bytes
+            } finally {
+                result.complete(null) // a timed-out picker must not leave the button a no-op
+            }
         }
     }
 

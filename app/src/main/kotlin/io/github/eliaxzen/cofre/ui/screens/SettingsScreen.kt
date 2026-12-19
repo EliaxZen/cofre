@@ -2,6 +2,7 @@ package io.github.eliaxzen.cofre.ui.screens
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,18 @@ private fun readBackupFile(
     } catch (_: IOException) {
         null
     }
+
+/** A failed export must not leave an empty or truncated file that looks like a backup. */
+private suspend fun discardExport(
+    context: Context,
+    uri: Uri,
+) = withContext(Dispatchers.IO + NonCancellable) {
+    try {
+        DocumentsContract.deleteDocument(context.contentResolver, uri)
+    } catch (_: Exception) {
+        // best effort: the provider may not support delete
+    }
+}
 
 private fun swap(
     old: CharArray,
@@ -229,15 +242,20 @@ fun SettingsScreen(
         saf({ createLauncher.launch("cofre-backup-${LocalDate.now()}.cofre") }) { uri ->
             try {
                 // Provider I/O (possibly cloud-backed) stays off the main thread.
+                // Only a write that did not finish (open/write/flush/close) may delete the document.
                 val written =
                     withContext(Dispatchers.IO) {
-                        val out = context.contentResolver.openOutputStream(uri, "wt")
-                        if (out == null) {
-                            false
-                        } else {
-                            out.use { graph.repo.exportTo(it) }
-                            true
+                        var done = false
+                        try {
+                            val out = context.contentResolver.openOutputStream(uri, "wt")
+                            if (out != null) {
+                                out.use { graph.repo.exportTo(it) }
+                                done = true
+                            }
+                        } finally {
+                            if (!done) discardExport(context, uri)
                         }
+                        done
                     }
                 if (!written) {
                     fail("Não foi possível gravar o arquivo.")

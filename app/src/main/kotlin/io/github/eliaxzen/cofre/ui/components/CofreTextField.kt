@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -45,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.ui.theme.CofreTheme
 
+/** Called on every edit: IME input never reaches Activity.dispatchTouchEvent, so typing must reset the inactivity timer. */
+val LocalOnUserInteraction = staticCompositionLocalOf<() -> Unit> { {} }
+
 /**
  * Text field with floating label. `secret` fields are masked, keep the reveal toggle in plain
  * `remember` (never saveable), disable autocorrect and ask the IME not to learn from input.
@@ -61,6 +65,7 @@ fun CofreTextField(
     singleLine: Boolean = true, // false: multi-line (notes); newlines are kept in the value
 ) {
     var revealed by remember { mutableStateOf(false) }
+    val onInteraction = LocalOnUserInteraction.current
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val border by animateColorAsState(
@@ -77,7 +82,10 @@ fun CofreTextField(
     val field = @Composable {
         BasicTextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = {
+                onInteraction()
+                onValueChange(it)
+            },
             interactionSource = source,
             singleLine = singleLine,
             minLines = if (singleLine) 1 else 4,
