@@ -1,6 +1,9 @@
 package io.github.eliaxzen.cofre
 
 import android.app.Application
+import io.github.eliaxzen.cofre.autofill.BrowserAllowlist
+import io.github.eliaxzen.cofre.autofill.domain.PublicSuffixList
+import io.github.eliaxzen.cofre.autofill.domain.SiteMatcher
 import io.github.eliaxzen.cofre.crypto.Argon2idKdf
 import io.github.eliaxzen.cofre.security.AutoLock
 import io.github.eliaxzen.cofre.security.BiometricKey
@@ -8,6 +11,7 @@ import io.github.eliaxzen.cofre.security.ClipboardGuard
 import io.github.eliaxzen.cofre.security.ProcessLockObserver
 import io.github.eliaxzen.cofre.vault.Clocks
 import io.github.eliaxzen.cofre.vault.FileVaultRepository
+import io.github.eliaxzen.cofre.vault.ItemMatcher
 import io.github.eliaxzen.cofre.vault.SecurityState
 import io.github.eliaxzen.cofre.vault.SecurityStateStore
 import io.github.eliaxzen.cofre.vault.SystemClocks
@@ -28,6 +32,10 @@ import java.security.SecureRandom
 class AppGraph(
     app: Application,
 ) {
+    /** Parsed once, off the main thread, so the autofill fill path never reads assets (the system gives it 5000 ms). */
+    val browsers: BrowserAllowlist by lazy { BrowserAllowlist.fromAssets(app) }
+    val itemMatcher: ItemMatcher by lazy { ItemMatcher(SiteMatcher(PublicSuffixList.fromAssets(app))) }
+
     val dir: File = app.filesDir
     val clocks: Clocks = SystemClocks(app)
     val security = SecurityStateStore(dir)
@@ -62,17 +70,27 @@ class AppGraph(
     @Volatile
     private var securitySnapshot: SecurityState = SecurityState()
 
+    /** False until the first read finishes; autofill treats that as "password required" (fail closed). */
+    @Volatile
+    var securityLoaded = false
+        private set
+
     fun securitySnapshot(): SecurityState = securitySnapshot
 
     /** Re-reads the file in IO; call after anything that may have changed it (unlock attempts, resume). */
     suspend fun refreshSecurity() {
         val s = withContext(Dispatchers.IO) { security.read() }
         securitySnapshot = s
+        securityLoaded = true
         autoLockMs = s.autoLockMs
     }
 
     init {
         scope.launch { refreshSecurity() }
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            browsers
+            itemMatcher
+        }
     }
 
     /** Settings call this instead of writing autoLockMs to the store. False = not saved, the old value stays active. */

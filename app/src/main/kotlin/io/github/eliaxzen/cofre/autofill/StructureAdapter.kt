@@ -1,0 +1,71 @@
+package io.github.eliaxzen.cofre.autofill
+
+import android.app.assist.AssistStructure
+import android.view.View
+import android.view.autofill.AutofillId
+
+/** One instance per request. Keeps AutofillIds and web info by field index, never the AssistStructure or its nodes. */
+class StructureAdapter {
+    private val autofillIds = ArrayList<AutofillId>()
+    private val web = ArrayList<Pair<String?, String?>>()
+
+    fun fields(structure: AssistStructure): List<FieldInfo> {
+        val out = ArrayList<FieldInfo>()
+        for (w in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(w).rootViewNode, null, null, out)
+        return out
+    }
+
+    fun idOf(index: Int): AutofillId = autofillIds[index]
+
+    /** Only the component package is system-attested (R1). */
+    fun componentPackage(structure: AssistStructure): String? = structure.activityComponent?.packageName
+
+    /** (webDomain, webScheme) of the field, taken from the field itself or its nearest ancestor with a webDomain; never the root. */
+    fun webInfoOf(index: Int): Pair<String?, String?> = web[index]
+
+    private fun walk(
+        node: AssistStructure.ViewNode,
+        parentDomain: String?,
+        parentScheme: String?,
+        out: MutableList<FieldInfo>,
+    ) {
+        val own = node.webDomain?.takeIf { it.isNotEmpty() }
+        val domain = own ?: parentDomain
+        val scheme = if (own != null) node.webScheme else parentScheme
+        val id = node.autofillId
+        if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) out += fieldOf(node, id, domain, scheme)
+        for (i in 0 until node.childCount) walk(node.getChildAt(i), domain, scheme, out)
+    }
+
+    private fun fieldOf(
+        node: AssistStructure.ViewNode,
+        id: AutofillId,
+        domain: String?,
+        scheme: String?,
+    ): FieldInfo {
+        val html = node.htmlInfo
+        val attrs = html?.attributes.orEmpty().associate { it.first.lowercase() to it.second }
+        val tag = html?.tag?.lowercase()
+        autofillIds += id
+        web += domain to scheme
+        return FieldInfo(
+            id = autofillIds.size - 1,
+            hints = node.autofillHints?.toList().orEmpty(),
+            inputType = node.inputType,
+            htmlType = attrs["type"],
+            htmlName = attrs["name"],
+            htmlId = attrs["id"],
+            htmlAutocomplete = attrs["autocomplete"],
+            idEntry = node.idEntry,
+            hint = node.hint,
+            contentDescription = node.contentDescription?.toString(),
+            className = node.className,
+            editable = (node.inputType and 0xf) != 0 || tag == "input" || tag == "textarea" || node.className?.endsWith("EditText") == true,
+            visible = node.visibility == View.VISIBLE,
+            enabled = node.isEnabled,
+            assistBlocked = node.isAssistBlocked,
+            focused = node.isFocused,
+            origin = domain,
+        )
+    }
+}
