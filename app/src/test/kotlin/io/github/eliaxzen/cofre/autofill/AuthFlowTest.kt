@@ -70,23 +70,31 @@ class AuthFlowTest {
     @Test
     fun `weak match needs confirmation with the right reason`() {
         val other = Match(a, MatchKind.SAME_SITE_OTHER_HOST, weak = true)
-        assertEquals(AuthStep.Confirm(other, AuthReason.OTHER_HOST), next(matches = listOf(other)))
+        assertEquals(AuthStep.Confirm(other, listOf(AuthReason.OTHER_HOST)), next(matches = listOf(other)))
         val http = Match(a, MatchKind.EXACT_SITE, weak = true)
-        assertEquals(AuthStep.Confirm(http, AuthReason.INSECURE), next(matches = listOf(http), insecure = true))
-        assertEquals(AuthStep.Confirm(http, AuthReason.OTHER_HOST), next(matches = listOf(http)))
+        assertEquals(AuthStep.Confirm(http, listOf(AuthReason.INSECURE)), next(matches = listOf(http), insecure = true))
+        assertEquals(AuthStep.Confirm(http, listOf(AuthReason.OTHER_HOST)), next(matches = listOf(http)))
     }
 
     @Test
     fun `accessibility and web in app confirmations`() {
-        assertEquals(AuthStep.Confirm(exactA, AuthReason.ACCESSIBILITY), next(a11y = true))
-        assertEquals(AuthStep.Confirm(exactA, AuthReason.WEB_IN_APP), next(webInApp = true))
-        assertEquals(AuthStep.Confirm(exactA, AuthReason.WEB_IN_APP), next(webInApp = true, a11y = true))
+        assertEquals(AuthStep.Confirm(exactA, listOf(AuthReason.ACCESSIBILITY)), next(a11y = true))
+        assertEquals(AuthStep.Confirm(exactA, listOf(AuthReason.WEB_IN_APP)), next(webInApp = true))
+        assertEquals(
+            AuthStep.Confirm(exactA, listOf(AuthReason.WEB_IN_APP, AuthReason.ACCESSIBILITY)),
+            next(webInApp = true, a11y = true),
+        )
+        val weak = Match(a, MatchKind.SAME_SITE_OTHER_HOST, weak = true)
+        assertEquals(
+            AuthStep.Confirm(weak, listOf(AuthReason.OTHER_HOST, AuthReason.ACCESSIBILITY)),
+            next(matches = listOf(weak), a11y = true),
+        )
     }
 
     @Test
     fun `chosen match is the one confirmed`() {
         val weakB = Match(b, MatchKind.SAME_SITE_OTHER_HOST, weak = true)
-        assertEquals(AuthStep.Confirm(weakB, AuthReason.OTHER_HOST), next(matches = listOf(exactA, weakB), chosen = weakB))
+        assertEquals(AuthStep.Confirm(weakB, listOf(AuthReason.OTHER_HOST)), next(matches = listOf(exactA, weakB), chosen = weakB))
     }
 
     @Test

@@ -144,8 +144,20 @@ class AutofillAuthActivity : FragmentActivity() {
         // Ruling 22: Denied (unverifiable, own package, instant app...) ends without a result.
         val identity = identityOf(pkg, domain, scheme).takeUnless { it is Identity.Denied } ?: return null
         val label = pkg?.let { runCatching { packageManager.getApplicationInfo(it, 0).loadLabel(packageManager).toString() }.getOrNull() }
-        return AuthRequest(adapter, form, pkg, domain, scheme, identity, label ?: pkg.orEmpty())
+        // The label is the app's own claim: sanitized and short; the package and certificate are what the user must check.
+        return AuthRequest(adapter, form, pkg, domain, scheme, identity, sanitizeLabel(label ?: pkg.orEmpty()))
     }
+
+    /** (title, detail) of the screens: for an app the package leads, then the app's label claim and the signature. */
+    private fun headerOf(req: AuthRequest): Pair<String, String?> =
+        when (val who = req.identity) {
+            is Identity.Web -> who.host to null
+            is Identity.App ->
+                who.pkg to
+                    "Nome informado pelo app: ${req.label}\nAssinatura: " +
+                    who.certs.sorted().joinToString(" / ") { fingerprintShort(it) }
+            is Identity.Denied -> "" to null
+        }
 
     /** Compat is false: the service already denied compat requests, and an auth Intent carries no request flags. */
     private fun identityOf(
@@ -172,15 +184,25 @@ class AutofillAuthActivity : FragmentActivity() {
     ): Basis {
         graph.refreshSecurity()
         val who = req.identity
-        val am = getSystemService(AccessibilityManager::class.java)
         return Basis(
             state,
             graph.itemMatcher.match(state.items, who),
             (who as? Identity.App)?.let { graph.itemMatcher.certChanged(state.items, it) }.orEmpty(),
-            !graph.securityLoaded || graph.clocks.passwordRequired(graph.securitySnapshot()),
-            am?.let { AccessibilityProbe.firstThirdParty(AccessibilityProbe.enabled(it, packageManager)) },
+            needsPassword(),
+            a11yNow(),
         )
     }
+
+    private fun needsPassword() = !graph.securityLoaded || graph.clocks.passwordRequired(graph.securitySnapshot())
+
+    private fun a11yNow(): A11yService? =
+        getSystemService(AccessibilityManager::class.java)?.let {
+            AccessibilityProbe.firstThirdParty(AccessibilityProbe.enabled(it, packageManager))
+        }
+
+    private fun webInApp(req: AuthRequest) = req.identity is Identity.App && req.form.origin != null
+
+    private fun insecure(req: AuthRequest) = (req.identity as? Identity.Web)?.let { it.scheme != "https" } ?: false
 
     // ---- UI ----
 
@@ -188,8 +210,7 @@ class AutofillAuthActivity : FragmentActivity() {
     private fun Content(unlocker: BiometricUnlocker) {
         val req = request ?: return
         val state by graph.repo.state.collectAsState()
-        val header = (req.identity as? Identity.Web)?.host ?: req.label
-        val detail = (req.identity as? Identity.App)?.pkg
+        val (header, detail) = headerOf(req)
         val unlocked = state as? VaultState.Unlocked
         if (unlocked == null) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -219,12 +240,14 @@ class AutofillAuthActivity : FragmentActivity() {
                 b.matches,
                 b.certChanged,
                 b.a11y != null,
-                req.identity is Identity.App && req.form.origin != null,
+                webInApp(req),
                 pick,
-                insecure = (req.identity as? Identity.Web)?.let { it.scheme != "https" } ?: false,
+                insecure = insecure(req),
                 currentCerts = (req.identity as? Identity.App)?.certs.orEmpty(),
             )
-        if (step is AuthStep.Confirm && confirmedKey == keyOf(step)) step = AuthStep.Done
+        if (step is AuthStep.Confirm && confirmedKey == keyOf(step.match, step.reasons)) step = AuthStep.Done
+        // A new link or a trusted new certificate needs a fresh authentication even if UNLOCK found the vault already open.
+        if ((step is AuthStep.Associate || step is AuthStep.CertChanged) && !enteredLocked) step = AuthStep.Unlock
         // REAUTH under the 72 h / reboot rule: lock now, the lock screen then asks for the master password.
         if (step == AuthStep.Unlock) LaunchedEffect(Unit) { lockForFreshAuth() }
         AuthScaffold(header, detail) { StepContent(step, req, b, pick) }
@@ -240,7 +263,20 @@ class AutofillAuthActivity : FragmentActivity() {
         when (step) {
             AuthStep.Unlock -> Unit
             is AuthStep.Pick -> PickContent(step.matches, { chosen = it }, ::cancel)
-            is AuthStep.Confirm -> ConfirmContent(messageFor(step, req, b), keyOf(step), { confirmedKey = keyOf(step) }, ::cancel)
+            is AuthStep.Confirm -> {
+                val key = keyOf(step.match, step.reasons)
+                ConfirmContent(
+                    step.reasons.joinToString(
+                        "\n\n",
+                    ) { messageFor(it, step.match, req, b) } + "\n\nPreencher mesmo assim?",
+                    key,
+                    {
+                        confirmedKey =
+                            key
+                    },
+                    ::cancel,
+                )
+            }
             is AuthStep.Associate ->
                 AssociateContent(
                     step.candidates,
@@ -265,30 +301,34 @@ class AutofillAuthActivity : FragmentActivity() {
         }
     }
 
-    private fun keyOf(step: AuthStep.Confirm) = "${step.match.item.id}:${step.reason}"
+    /** One confirmation covers the whole set: the key changes if the reasons change. */
+    private fun keyOf(
+        match: Match,
+        reasons: List<AuthReason>,
+    ) = "${match.item.id}:${reasons.joinToString(",")}"
 
     private fun messageFor(
-        step: AuthStep.Confirm,
+        reason: AuthReason,
+        match: Match,
         req: AuthRequest,
         b: Basis,
     ): String =
-        when (step.reason) {
+        when (reason) {
             AuthReason.WEB_IN_APP ->
                 "Este formulário é uma página web (${req.form.origin?.let { HostNormalizer.normalize(it) ?: it }}) " +
-                    "dentro do app ${req.label}. Preencher mesmo assim?"
-            AuthReason.INSECURE -> "Esta página não usa HTTPS. Suas credenciais podem ser interceptadas. Preencher mesmo assim?"
+                    "dentro do app ${req.label}."
+            AuthReason.INSECURE -> "Esta página não usa HTTPS. Suas credenciais podem ser interceptadas."
             AuthReason.OTHER_HOST -> {
                 val host = (req.identity as? Identity.Web)?.host.orEmpty()
-                if (step.match.kind == MatchKind.SAME_SITE_OTHER_HOST) {
-                    "O item foi salvo para ${step.match.item.links.domains.firstOrNull().orEmpty()}, " +
-                        "mas esta página é $host. Preencher mesmo assim?"
+                if (match.kind == MatchKind.SAME_SITE_OTHER_HOST) {
+                    "O item foi salvo para ${match.item.links.domains.firstOrNull().orEmpty()}, mas esta página é $host."
                 } else {
-                    "O endereço $host não tem um domínio público verificável. Preencher mesmo assim?"
+                    "O endereço $host não tem um domínio público verificável."
                 }
             }
             AuthReason.ACCESSIBILITY ->
-                "Um serviço de acessibilidade de terceiros está ativo (${b.a11y?.label.orEmpty()}). " +
-                    "Ele pode ler o que for preenchido. Preencher mesmo assim?"
+                "Um serviço de acessibilidade de terceiros está ativo (${sanitizeLabel(b.a11y?.label.orEmpty())}). " +
+                    "Ele pode ler o que for preenchido."
             AuthReason.PASSWORD_REQUIRED -> "" // never produced by AuthFlow: that path goes through the lock screen
         }
 
@@ -329,18 +369,33 @@ class AutofillAuthActivity : FragmentActivity() {
 
     // ---- result ----
 
-    /** Re-reads the requester and the item right before the secret leaves (TOCTOU, R25). */
+    /**
+     * Everything is recomputed right before the secret leaves (TOCTOU, R25): requester, password rule, the current item,
+     * that it still matches this requester, and that the user confirmed exactly the warnings that apply now.
+     * A repeated call is ignored: the first one owns the result.
+     */
     private fun deliver(
         req: AuthRequest,
         match: Match?,
     ) {
-        if (finishing || match == null) return cancel()
+        if (finishing) return
+        if (match == null) return cancel()
         finishing = true
         lifecycleScope.launch {
-            val same = withContext(Dispatchers.Default) { identityOf(req.pkg, req.webDomain, req.webScheme) == req.identity }
-            val item = (graph.repo.state.value as? VaultState.Unlocked)?.items?.firstOrNull { it.id == match.item.id }
-            val plan = item?.let { ResponsePlan.of(FillPlan.Datasets(listOf(FillEntry(it, null))), req.form) }
-            if (!same || plan !is ResponsePlan.Datasets) return@launch cancel()
+            val fresh =
+                withContext(Dispatchers.Default) {
+                    graph.refreshSecurity()
+                    val items = (graph.repo.state.value as? VaultState.Unlocked)?.items
+                    val m = items?.let { graph.itemMatcher.match(it, req.identity) }?.firstOrNull { it.item.id == match.item.id }
+                    val reasons = m?.let { AuthFlow.reasonsFor(it, webInApp(req), a11yNow() != null, insecure(req)) }.orEmpty()
+                    m?.takeIf {
+                        identityOf(req.pkg, req.webDomain, req.webScheme) == req.identity &&
+                            !(mode == AuthMode.REAUTH && needsPassword()) &&
+                            (reasons.isEmpty() || confirmedKey == keyOf(it, reasons))
+                    }
+                } ?: return@launch cancel()
+            val plan = ResponsePlan.of(FillPlan.Datasets(listOf(FillEntry(fresh.item, null))), req.form)
+            if (plan !is ResponsePlan.Datasets) return@launch cancel()
             val noSender: (AuthMode, FillEntry?) -> IntentSender = { _, _ -> error("no nested authentication") }
             // The system takes a Dataset only for a Dataset authentication (REAUTH, fills directly, Ruling 20);
             // a FillResponse authentication (UNLOCK/PICK) needs a FillResponse, with the one dataset.
@@ -361,14 +416,24 @@ class AutofillAuthActivity : FragmentActivity() {
         finish()
     }
 
+    /**
+     * Locks as soon as the screen is gone, not when onDestroy eventually runs (D9, 2 s). The BiometricPrompt is a system
+     * dialog, not an Activity, so it does not stop this one (S11 log: onStop only with changingConfig=true).
+     */
+    override fun onStop() {
+        lockIfEphemeral()
+        super.onStop()
+    }
+
     override fun onDestroy() {
-        if (isFinishing &&
-            !isChangingConfigurations &&
-            EphemeralLockPolicy.shouldLockOnFinish(enteredLocked, graph.mainActivityStarted)
-        ) {
+        lockIfEphemeral()
+        super.onDestroy()
+    }
+
+    private fun lockIfEphemeral() {
+        if (!isChangingConfigurations && EphemeralLockPolicy.shouldLockOnFinish(enteredLocked, graph.mainActivityStarted)) {
             graph.repo.lock()
         }
-        super.onDestroy()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

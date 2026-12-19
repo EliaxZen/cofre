@@ -15,7 +15,7 @@ sealed interface AuthStep {
 
     data class Confirm(
         val match: Match,
-        val reason: AuthReason,
+        val reasons: List<AuthReason>,
     ) : AuthStep
 
     data class Associate(
@@ -56,15 +56,22 @@ object AuthFlow {
             }
         }
         val m = chosen ?: matches.singleOrNull() ?: return AuthStep.Pick(matches)
-        val reason =
-            when {
-                webInApp -> AuthReason.WEB_IN_APP
-                m.weak -> if (insecure) AuthReason.INSECURE else AuthReason.OTHER_HOST
-                a11yThirdParty -> AuthReason.ACCESSIBILITY
-                else -> null
-            }
-        return reason?.let { AuthStep.Confirm(m, it) } ?: AuthStep.Done
+        val reasons = reasonsFor(m, webInApp, a11yThirdParty, insecure)
+        return if (reasons.isEmpty()) AuthStep.Done else AuthStep.Confirm(m, reasons)
     }
+
+    /** R31: every applicable warning is shown, so a third-party accessibility service is never hidden by another one. */
+    fun reasonsFor(
+        m: Match,
+        webInApp: Boolean,
+        a11yThirdParty: Boolean,
+        insecure: Boolean,
+    ): List<AuthReason> =
+        listOfNotNull(
+            AuthReason.WEB_IN_APP.takeIf { webInApp },
+            (if (insecure) AuthReason.INSECURE else AuthReason.OTHER_HOST).takeIf { m.weak },
+            AuthReason.ACCESSIBILITY.takeIf { a11yThirdParty },
+        )
 
     private fun candidates(items: List<VaultItem>) =
         items
@@ -80,3 +87,17 @@ fun fingerprintShort(hex: String): String {
 }
 
 private const val SHA256_HEX = 64
+
+private val BIDI = setOf('\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069')
+private const val LABEL_MAX = 40
+
+/** The app label is chosen by the (possibly hostile) app: no control, format or bidi characters, at most 40 chars. */
+fun sanitizeLabel(raw: String): String {
+    val clean =
+        raw
+            .filter { !Character.isISOControl(it) && Character.getType(it) != Character.FORMAT.toInt() && it !in BIDI }
+            .trim()
+    if (clean.length <= LABEL_MAX) return clean
+    val cut = clean.take(LABEL_MAX)
+    return (if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut) + "\u2026"
+}
