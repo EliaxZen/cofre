@@ -4,6 +4,7 @@ import io.github.eliaxzen.cofre.autofill.Identity
 import io.github.eliaxzen.cofre.autofill.domain.HostNormalizer
 import io.github.eliaxzen.cofre.autofill.domain.SiteMatch
 import io.github.eliaxzen.cofre.autofill.domain.SiteMatcher
+import java.util.Locale
 
 enum class MatchKind { EXACT_APP, EXACT_SITE, SAME_SITE_OTHER_HOST }
 
@@ -29,7 +30,7 @@ class ItemMatcher(
         return out.sortedWith(
             compareBy<Match> { if (it.kind == MatchKind.SAME_SITE_OTHER_HOST) 1 else 0 }
                 .thenBy { !it.item.favorite }
-                .thenBy { it.item.title.lowercase() },
+                .thenBy { it.item.title.lowercase(Locale.ROOT) },
         )
     }
 
@@ -39,11 +40,11 @@ class ItemMatcher(
         who: Identity.App,
     ): List<VaultItem> =
         items.usable().filter { item ->
-            item.links.apps.any { it.pkg == who.pkg && it.certs.toSet() != who.certs }
+            matchApp(item, who) == null && item.links.apps.any { it.pkg == who.pkg && it.certs.toSet() != who.certs }
         }
 
     fun manualCandidates(items: List<VaultItem>): List<VaultItem> =
-        items.usable().sortedWith(compareBy<VaultItem> { !it.favorite }.thenBy { it.title.lowercase() })
+        items.usable().sortedWith(compareBy<VaultItem> { !it.favorite }.thenBy { it.title.lowercase(Locale.ROOT) })
 
     private fun List<VaultItem>.usable() = filter { it.category == Category.LOGIN && it.password.isNotEmpty() }
 
@@ -61,14 +62,14 @@ class ItemMatcher(
         who: Identity.Web,
     ): Match? {
         val http = who.scheme != "https"
-        // Sem eTLD+1 (IP, localhost, .local): "x.<host>" nunca é mesmo site, então só o host exato casa, sempre fraco (R15).
-        val noRegistrable = sites.match(who.host, "x.${who.host}") == SiteMatch.NONE
+        // Sem eTLD+1 confiável (IP, localhost, .local, TLD sem regra): só host exato casa, sempre fraco (R15).
+        val noRegistrable = !sites.hasRegistrableDomain(who.host)
         var best: Match? = null
         for (d in item.links.domains) {
             val saved = HostNormalizer.normalize(d) ?: continue
             when (sites.match(who.host, saved)) {
                 SiteMatch.EXACT -> return Match(item, MatchKind.EXACT_SITE, weak = http || noRegistrable)
-                SiteMatch.SAME_SITE -> best = Match(item, MatchKind.SAME_SITE_OTHER_HOST, weak = true)
+                SiteMatch.SAME_SITE -> if (!noRegistrable) best = Match(item, MatchKind.SAME_SITE_OTHER_HOST, weak = true)
                 SiteMatch.NONE -> Unit
             }
         }

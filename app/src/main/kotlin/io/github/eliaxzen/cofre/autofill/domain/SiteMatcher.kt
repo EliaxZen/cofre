@@ -13,4 +13,6 @@ class SiteMatcher(
         val reg = psl.registrableDomain(requestHost) ?: return SiteMatch.NONE
         return if (reg == psl.registrableDomain(savedHost)) SiteMatch.SAME_SITE else SiteMatch.NONE
     }
+
+    fun hasRegistrableDomain(host: String): Boolean = psl.hasRegistrableDomain(host)
 }

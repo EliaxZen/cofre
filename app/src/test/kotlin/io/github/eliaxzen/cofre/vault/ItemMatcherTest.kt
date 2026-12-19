@@ -115,4 +115,32 @@ class ItemMatcherTest {
         assertTrue(m.match(items, Identity.Denied(DenyReason.COMPAT_MODE)).isEmpty())
         assertEquals(listOf("a", "b"), m.manualCandidates(items).map { it.id })
     }
+
+    @Test
+    fun `names without trustworthy registrable domain match only exactly and weak`() {
+        for (h in listOf("foo.local", "printer.lan", "192.168.0.1", "localhost", "x.home.arpa", "app.inventadotld")) {
+            val i = item("i", domains = listOf(h))
+            val r = m.match(listOf(i), web(h)).single()
+            assertEquals(h, MatchKind.EXACT_SITE, r.kind)
+            assertTrue(h, r.weak)
+            assertTrue(h, m.match(listOf(item("o", domains = listOf("other.$h"))), web(h)).isEmpty())
+            assertTrue(h, m.match(listOf(item("o", domains = listOf(h))), web("www.$h")).isEmpty())
+        }
+        val c = item("c", domains = listOf("exemplo.com.br"))
+        assertEquals(MatchKind.SAME_SITE_OTHER_HOST, m.match(listOf(c), web("www.exemplo.com.br")).single().kind)
+    }
+
+    @Test
+    fun `certChanged skips item already matching through another link`() {
+        val i = item("i", apps = listOf(AppLink("p", listOf("a")), AppLink("p", listOf("b"))))
+        assertTrue(m.certChanged(listOf(i), Identity.App("p", setOf("b"))).isEmpty())
+    }
+
+    @Test
+    fun `evil lookalike, scheme and saved host casing`() {
+        assertTrue(m.match(listOf(item("i", domains = listOf("exemplo.com"))), web("evilexemplo.com")).isEmpty())
+        val i = item("i", domains = listOf("Exemplo.COM."))
+        assertTrue(!m.match(listOf(i), web("exemplo.com", "https")).single().weak)
+        assertTrue(m.match(listOf(i), web("exemplo.com", "http")).single().weak)
+    }
 }
