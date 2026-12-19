@@ -2,6 +2,7 @@ package io.github.eliaxzen.cofre.ui.screens
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,18 @@ private fun readBackupFile(
     } catch (_: IOException) {
         null
     }
+
+/** A failed export must not leave an empty or truncated file that looks like a backup. */
+private suspend fun discardExport(
+    context: Context,
+    uri: Uri,
+) = withContext(Dispatchers.IO + NonCancellable) {
+    try {
+        DocumentsContract.deleteDocument(context.contentResolver, uri)
+    } catch (_: Exception) {
+        // best effort: the provider may not support delete
+    }
+}
 
 private fun swap(
     old: CharArray,
@@ -240,6 +253,7 @@ fun SettingsScreen(
                         }
                     }
                 if (!written) {
+                    discardExport(context, uri)
                     fail("Não foi possível gravar o arquivo.")
                 } else {
                     message = "Backup exportado. Ele só abre com a senha mestra atual."
@@ -248,6 +262,7 @@ fun SettingsScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                discardExport(context, uri)
                 fail("Não foi possível exportar o backup.")
             }
         }
