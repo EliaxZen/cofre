@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 gradlew text eol=lf
 *.jar binary
+app/src/main/assets/public_suffix_list.dat* text eol=lf

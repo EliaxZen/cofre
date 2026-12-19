@@ -224,6 +224,90 @@ class FileVaultRepositoryTest {
             assertEquals(UnlockResult.Ok, r2.unlock(strong.toCharArray()))
         }
 
+    private fun v1File(
+        r: FileVaultRepository,
+        dir: java.io.File,
+        json: String,
+    ): ByteArray {
+        val f = java.io.File(dir, "vault.cofre")
+        val o =
+            io.github.eliaxzen.cofre.crypto.VaultCodec
+                .openWithPassword(f.readBytes(), strong.toByteArray(), fakeKdf)
+        return io.github.eliaxzen.cofre.crypto.VaultCodec
+            .encrypt(o.header, o.vk, json.toByteArray(), rng)
+            .also { f.writeBytes(it) }
+    }
+
+    private val v1Json = """{"v":1,"items":[{"id":"1","title":"t"}]}"""
+
+    private fun bodyOf(
+        file: ByteArray,
+        pw: String = strong,
+    ) = String(
+        io.github.eliaxzen.cofre.crypto.VaultCodec
+            .openWithPassword(file, pw.toByteArray(), fakeKdf)
+            .plaintext,
+    )
+
+    @Test
+    fun `v1 vault file opens and is not rewritten by unlock`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.lock()
+            val bytes = v1File(r, tmp.root, v1Json)
+            assertEquals(UnlockResult.Ok, r.unlock(strong.toCharArray()))
+            assertEquals(listOf("1"), (r.state.value as VaultState.Unlocked).items.map { it.id })
+            assertArrayEquals(bytes, java.io.File(tmp.root, "vault.cofre").readBytes())
+        }
+
+    @Test
+    fun `first upsert after v1 open writes v2`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.lock()
+            v1File(r, tmp.root, v1Json)
+            r.unlock(strong.toCharArray())
+            r.upsert(item("2"))
+            assertTrue(bodyOf(java.io.File(tmp.root, "vault.cofre").readBytes()).contains("\"v\":2"))
+        }
+
+    @Test
+    fun `import accepts v1 backup and v2 backup`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            val v2 = ByteArrayOutputStream().also { r.exportTo(it) }
+            r.lock()
+            val v1 = v1File(r, tmp.root, v1Json)
+            assertEquals(ImportResult.Ok, repo(tmp.newFolder()).import(v1, strong.toCharArray()))
+            assertEquals(ImportResult.Ok, repo(tmp.newFolder()).import(v2.toByteArray(), strong.toCharArray()))
+        }
+
+    @Test
+    fun `import rejects body with v 3`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            r.lock()
+            val v3 = v1File(r, tmp.root, """{"v":3,"items":[]}""")
+            assertEquals(ImportResult.InvalidFile, repo(tmp.newFolder()).import(v3, strong.toCharArray()))
+        }
+
+    @Test
+    fun `export then import keeps links`() =
+        runTest {
+            val r = repo()
+            r.create(strong.toCharArray())
+            val links = ItemLinks(listOf(AppLink("com.x", listOf("a".repeat(64)))), listOf("x.com"))
+            r.upsert(item("1").copy(links = links))
+            val out = ByteArrayOutputStream().also { r.exportTo(it) }.toByteArray()
+            val r2 = repo(tmp.newFolder())
+            assertEquals(ImportResult.Ok, r2.import(out, strong.toCharArray()))
+            assertEquals(links, (r2.state.value as VaultState.Unlocked).items.single().links)
+        }
+
     @Test
     fun `failed import leaves current vault untouched`() =
         runTest {

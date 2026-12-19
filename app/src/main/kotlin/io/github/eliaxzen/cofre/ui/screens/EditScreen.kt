@@ -42,6 +42,7 @@ import io.github.eliaxzen.cofre.ui.components.Haptics
 import io.github.eliaxzen.cofre.ui.components.PrimaryButton
 import io.github.eliaxzen.cofre.ui.theme.CofreColors
 import io.github.eliaxzen.cofre.vault.Category
+import io.github.eliaxzen.cofre.vault.ItemLinks
 import io.github.eliaxzen.cofre.vault.VaultItem
 import io.github.eliaxzen.cofre.vault.VaultState
 import kotlinx.coroutines.CancellationException
@@ -101,6 +102,7 @@ fun EditScreen(
                 favorite = favorite,
                 createdAt = original?.createdAt ?: now,
                 updatedAt = now,
+                links = original?.links ?: ItemLinks.EMPTY,
             )
         scope.launch {
             try {
