@@ -1,5 +1,76 @@
 # Changelog
 
+## [2.0.0](https://github.com/EliaxZen/cofre/compare/v1.0.0...v2.0.0) (2026-12-20)
+
+
+### Features
+
+* **autofill:** auth flow, ephemeral lock policy and fingerprint format ([abe60bb](https://github.com/EliaxZen/cofre/commit/abe60bbc1e8387dea40b5a6db70393c49af63971))
+* **autofill:** authentication activity with link, confirmation and cert-change flows ([cae5ec7](https://github.com/EliaxZen/cofre/commit/cae5ec7bbb250a82072c5d6169da49b092245c29))
+* **autofill:** authentication activity with link, confirmation and cert-change flows ([9b0750a](https://github.com/EliaxZen/cofre/commit/9b0750a2c5d11990e92d4439917d582cb7000c51))
+* **autofill:** autofill service with locked authentication response ([ce38751](https://github.com/EliaxZen/cofre/commit/ce387518acfa25f7c2b17bed4ee61283bd1a1b3d))
+* **autofill:** autofill service with locked authentication response ([c3cadf6](https://github.com/EliaxZen/cofre/commit/c3cadf65d0b19d79ce2d430dbd776d0baa17166d))
+* **autofill:** browser allowlist collected from the device ([d513758](https://github.com/EliaxZen/cofre/commit/d513758f782c215a6e5242603f93fb9dd036d224))
+* **autofill:** browser allowlist collected from the device ([0929d6f](https://github.com/EliaxZen/cofre/commit/0929d6f8b6bc36d44d9deeb6c97d5c90973f4487))
+* **autofill:** fill engine, cert digest and accessibility probe ([4ee3080](https://github.com/EliaxZen/cofre/commit/4ee3080cfb653a02f0dc4406dc4f485354bb3488))
+* **autofill:** pt-BR and en field detection heuristics ([72ae52e](https://github.com/EliaxZen/cofre/commit/72ae52eea94cd5b56311ddf093633caf2c24aea1))
+* **autofill:** pt-BR and en field detection heuristics ([ffc6d82](https://github.com/EliaxZen/cofre/commit/ffc6d829805e532be151365c75d91580d74a7fbf))
+* **autofill:** public suffix list, host normalization and site matcher ([f667c64](https://github.com/EliaxZen/cofre/commit/f667c649335f5c61ec569c4322361474c698c73a))
+* **autofill:** public suffix list, host normalization and site matcher ([2376a2f](https://github.com/EliaxZen/cofre/commit/2376a2f2a664154ce9c5f8a617a43acb9eb4b54a))
+* **autofill:** requester identity policy and item matcher ([99233b1](https://github.com/EliaxZen/cofre/commit/99233b17dfba80ee64523c30c272eae9148269a8))
+* **autofill:** requester identity policy and item matcher ([6d607ac](https://github.com/EliaxZen/cofre/commit/6d607ace8de1ee408568c18b1c40c0a62fa1a2c7))
+* **autofill:** save flow with confirmation activity ([2c8e39f](https://github.com/EliaxZen/cofre/commit/2c8e39fff4864077abff573446546c247b761d4b))
+* **autofill:** save flow with confirmation activity ([a0d4ac5](https://github.com/EliaxZen/cofre/commit/a0d4ac52f0d38b306c40006f6fb6f65b684a6e37))
+* **ui:** add favorites section to the item list ([7ee4a70](https://github.com/EliaxZen/cofre/commit/7ee4a708df5e59dbc4d85bf953a1574a32e0d29d))
+* **ui:** autofill settings, diagnostics and item link editor ([3b671a3](https://github.com/EliaxZen/cofre/commit/3b671a3cff5ed403624947bef11e06e2e38bd456))
+* **ui:** autofill settings, diagnostics and item link editor ([ddc8ed1](https://github.com/EliaxZen/cofre/commit/ddc8ed189545b2a6970fd83787285b6836969d14))
+* **vault:** v2 item links in vault body, lazy migration ([46bef8e](https://github.com/EliaxZen/cofre/commit/46bef8eded71860f350d6df58e24cef36a3d5578))
+* **vault:** v2 item links in vault body, lazy migration ([c3f618d](https://github.com/EliaxZen/cofre/commit/c3f618d67455b0279b5ff71a179efa712963067d))
+
+
+### Bug Fixes
+
+* **autofill:** accumulate warnings, sanitize app label, recheck on deliver, fresh auth for new links, lock on stop ([c7da665](https://github.com/EliaxZen/cofre/commit/c7da665d661f57abc5542124c7f4f3411b06c0a2))
+* **autofill:** allowlist records effective signer set, not source stamp ([bc5517f](https://github.com/EliaxZen/cofre/commit/bc5517f747ad29a7a7214d0b72e87e7dd320ea56))
+* **autofill:** apply word rules over password inputType and harden username fallback ([be299e7](https://github.com/EliaxZen/cofre/commit/be299e761e50ece7901da457e8d6a470a159966a))
+* **autofill:** auth activity takes identity from service session token, not the intent structure ([74f803b](https://github.com/EliaxZen/cofre/commit/74f803baa426fb420243df7a8a3786bd3695389b))
+* **autofill:** collector honors maxSdkVersion and validates sdk ([a52ecac](https://github.com/EliaxZen/cofre/commit/a52ecac13367538f5961fdded7731460b16c61c8))
+* **autofill:** collector keeps all same-rank signers ([9869ad7](https://github.com/EliaxZen/cofre/commit/9869ad70acbba703fa65042c6d6be198862b5bc8))
+* **autofill:** deny untrusted browsers, clear pending saves on lock, keep only credential values ([0738e60](https://github.com/EliaxZen/cofre/commit/0738e60c83aa9a82fe540c07aff6d3192beefe2a))
+* **autofill:** exec bit on psl scripts, skip IDN for ascii psl rules ([9216a70](https://github.com/EliaxZen/cofre/commit/9216a70b0b8aee22f7ec02f59135a810e9bf7ba3))
+* **autofill:** ignore zero-sized nodes when parsing the form ([a74b30f](https://github.com/EliaxZen/cofre/commit/a74b30f8f695d743a0da39159e480c38ef4b60ff))
+* **autofill:** no save for web-origin forms from non-browser requesters ([0ed7652](https://github.com/EliaxZen/cofre/commit/0ed76527b06b52a54d46b8d0f8e4195e94936964))
+* **autofill:** pure ResponsePlan, cancel-safe callback and node cap ([cc96ae4](https://github.com/EliaxZen/cofre/commit/cc96ae47aada60a590d94ac00efdaa8b635e0a81))
+* **autofill:** query launcher apps so requester signing certs are readable ([86a2e8f](https://github.com/EliaxZen/cofre/commit/86a2e8f26603afde69fb2e364292a48f991cdb01))
+* **autofill:** sanitize line separators, generic web origin text, mark fresh-auth entry ([8fbd65f](https://github.com/EliaxZen/cofre/commit/8fbd65f0e30f3d028d3bb9e8333f99ae86492f54))
+* **autofill:** save screen warns that an app link is not verified by the site ([11f5431](https://github.com/EliaxZen/cofre/commit/11f54310f1144736425a318a00073866d4ecb7d4))
+* **autofill:** SaveConfirmActivity.onDestroy no longer clears another app's pending save ([a69c591](https://github.com/EliaxZen/cofre/commit/a69c591b33a8dfac7e51f6fa5715950172b1b48e))
+* **autofill:** security review fixes (auth session token, untrusted web save, prompts) ([56d50dd](https://github.com/EliaxZen/cofre/commit/56d50dd9b35bcacf6a8365d23f5de633ee31b306))
+* **autofill:** trusting a new signature replaces only the stale app link ([edb3a67](https://github.com/EliaxZen/cofre/commit/edb3a6763add2594f7dba0fba0c049b882c4cf3c))
+* **autofill:** trustworthy registrable-domain check for weak matches ([57e2886](https://github.com/EliaxZen/cofre/commit/57e2886f4efbcd55cd92a292926d7fff292d99a5))
+* **autofill:** WEB_IN_APP confirmation says the domain is declared by the app, not verified ([4593a8d](https://github.com/EliaxZen/cofre/commit/4593a8d60bd0cee2b6fc64bf6d8fcda852edb8aa))
+* **security:** biometric prompt requires explicit confirmation ([a2428f2](https://github.com/EliaxZen/cofre/commit/a2428f232c1428af9d12a90282e878a64c2edafd))
+* **security:** count text edits as interaction for inactivity lock ([e517162](https://github.com/EliaxZen/cofre/commit/e51716227246a61f043dd93f52080095bdeb8be1))
+* **security:** keep biometrics on transient IO errors and recreate key after invalidation ([785657d](https://github.com/EliaxZen/cofre/commit/785657dd3645593414f7365880c57b35af6480c8))
+* **security:** keep biometrics on transient IO errors and recreate key after invalidation ([fbf276a](https://github.com/EliaxZen/cofre/commit/fbf276a2e08ad840108f6376782ea2235ae405bf))
+* **security:** keep biometrics on transient unlock errors and release prompt on stop ([43c5434](https://github.com/EliaxZen/cofre/commit/43c54342cb91ed1bdaa2793624c2a986f73249d5))
+* **security:** lock on process stop even when MainActivity never started ([0eaac4d](https://github.com/EliaxZen/cofre/commit/0eaac4dedb1ebc231b2e64871891e50b3f8ed800))
+* **security:** lock on process stop even when MainActivity never started ([ce55f8c](https://github.com/EliaxZen/cofre/commit/ce55f8caedc29032f56a6492084ef52a09c94953))
+* **security:** renotify on missing bio.bin, rethrow cancellation, require onInvalidated ([bba497e](https://github.com/EliaxZen/cofre/commit/bba497e87c0f9745fa05d18b74b048fa956c59e1))
+* **security:** setHideOverlayWindows tolerates SecurityException ([1b06f0a](https://github.com/EliaxZen/cofre/commit/1b06f0aaf0b6bd3b0b2a22e6af1351c431e1f5ff))
+* **ui:** align Setup file picker guards with Settings ([a547154](https://github.com/EliaxZen/cofre/commit/a54715461f4e0ebac690352fb96bbe6138942323))
+* **ui:** clear whole back stack on lock/unlock navigation ([9b63b8c](https://github.com/EliaxZen/cofre/commit/9b63b8c4fe8010e7e478555e28d761b38d254012))
+* **ui:** delete the empty document when backup export fails ([6d09df6](https://github.com/EliaxZen/cofre/commit/6d09df657ec1f8dbafaedcfd752a8f9a19966fef))
+* **ui:** DetailScreen drops the last item when the vault locks ([f35787a](https://github.com/EliaxZen/cofre/commit/f35787addbce479a598649d1a04675d766f880d0))
+* **ui:** handle configuration changes in MainActivity without recreation ([2b6b01c](https://github.com/EliaxZen/cofre/commit/2b6b01c8690e2d9ed4099b3208304f837fb63d2e))
+* **ui:** scope export cleanup to the write step; extend MainActivity configChanges ([0bf00fe](https://github.com/EliaxZen/cofre/commit/0bf00fe6943542ca045b17a0ed9c8f0e1cc27259))
+* **ui:** v1 final review fixes (navigation, idle timer, export, rotation, favorites) ([9f351e4](https://github.com/EliaxZen/cofre/commit/9f351e4599da17ebe76c539dd5128d8fb3b32b67))
+
+
+### Miscellaneous Chores
+
+* release 2.0.0 ([6ce3d2e](https://github.com/EliaxZen/cofre/commit/6ce3d2e55a89396187cfa435fdc8b70dc5f5ff34))
+
 ## [1.0.0](https://github.com/EliaxZen/cofre/compare/v0.1.0...v1.0.0) (2026-12-19)
 
 
