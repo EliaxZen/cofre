@@ -67,7 +67,11 @@ fun DetailScreen(
     val current = (state as? VaultState.Unlocked)?.items?.firstOrNull { it.id == itemId }
     // Keep the last value so the exit animation after delete does not flash an empty screen.
     var last by remember { mutableStateOf<VaultItem?>(null) }
-    if (current != null) last = current
+    if (current != null) {
+        last = current
+    } else if (state !is VaultState.Unlocked) {
+        last = null // v1#1: a lock must not leave the secrets in memory behind the screen
+    }
     val item = last
     val vmError by vm.error.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }

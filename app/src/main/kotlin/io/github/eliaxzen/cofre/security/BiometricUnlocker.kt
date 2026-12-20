@@ -4,6 +4,8 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.github.eliaxzen.cofre.crypto.wipe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.UnrecoverableKeyException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import kotlin.coroutines.resume
 
@@ -88,10 +92,15 @@ internal class BioVault(
             throw e
         } catch (_: IOException) {
             null // transient read error: keep bio.bin and the flag, the next attempt may work
-        } catch (_: Exception) {
-            disableAndNull()
+        } catch (e: Exception) {
+            if (isPermanent(e)) disableAndNull() else null // transient (not authenticated, flaky keystore): keep bio.bin and the flag
         }
     }
+
+    private fun isPermanent(e: Exception) =
+        key.isInvalidated(e) ||
+            e is UnrecoverableKeyException ||
+            e is BadPaddingException // AEADBadTagException extends it
 
     fun disable() {
         runCatching { file.delete() }
@@ -144,34 +153,49 @@ class BiometricUnlocker(
         title: String,
     ): Cipher? =
         withContext(Dispatchers.Main.immediate) {
-            suspendCancellableCoroutine { cont ->
-                val bp =
-                    BiometricPrompt(
-                        activity,
-                        ContextCompat.getMainExecutor(activity),
-                        object : BiometricPrompt.AuthenticationCallback() {
-                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                                if (cont.isActive) cont.resume(result.cryptoObject?.cipher)
-                            }
+            var observer: LifecycleEventObserver? = null
+            try {
+                suspendCancellableCoroutine { cont ->
+                    val bp =
+                        BiometricPrompt(
+                            activity,
+                            ContextCompat.getMainExecutor(activity),
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    if (cont.isActive) cont.resume(result.cryptoObject?.cipher)
+                                }
 
-                            override fun onAuthenticationError(
-                                errorCode: Int,
-                                errString: CharSequence,
-                            ) {
+                                override fun onAuthenticationError(
+                                    errorCode: Int,
+                                    errString: CharSequence,
+                                ) {
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            },
+                        )
+                    val info =
+                        BiometricPrompt.PromptInfo
+                            .Builder()
+                            .setTitle(title)
+                            .setNegativeButtonText("Usar senha")
+                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                            .setConfirmationRequired(true)
+                            .build()
+                    // The prompt may never call back when the Activity stops: release the caller (bioBusy, suspendFor) ourselves.
+                    val obs =
+                        LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_STOP && cont.isActive) {
+                                bp.cancelAuthentication()
                                 if (cont.isActive) cont.resume(null)
                             }
-                        },
-                    )
-                val info =
-                    BiometricPrompt.PromptInfo
-                        .Builder()
-                        .setTitle(title)
-                        .setNegativeButtonText("Usar senha")
-                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                        .setConfirmationRequired(false)
-                        .build()
-                bp.authenticate(info, BiometricPrompt.CryptoObject(cipher))
-                cont.invokeOnCancellation { bp.cancelAuthentication() }
+                        }
+                    observer = obs
+                    activity.lifecycle.addObserver(obs)
+                    bp.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+                    cont.invokeOnCancellation { bp.cancelAuthentication() }
+                }
+            } finally {
+                observer?.let { activity.lifecycle.removeObserver(it) }
             }
         }
 }

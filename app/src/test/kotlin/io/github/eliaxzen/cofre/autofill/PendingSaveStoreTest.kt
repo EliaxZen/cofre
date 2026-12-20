@@ -62,6 +62,17 @@ class PendingSaveStoreTest {
     }
 
     @Test
+    fun `B9 taking the own token leaves a newer pending save intact`() {
+        val t1 = store.put(pending())
+        assertNotNull(store.take(t1))
+        val newer = pending("outra")
+        val t2 = store.put(newer)
+        assertNull(store.take(t1))
+        assertEquals('o', newer.password[0])
+        assertNotNull(store.take(t2))
+    }
+
+    @Test
     fun `expire zeroes only after the ttl`() {
         val p = pending()
         store.put(p)

@@ -32,6 +32,9 @@ import kotlinx.coroutines.delay
 /** R29: associate, trust and fill-with-warning buttons only enable this long after they appear. */
 internal const val ENABLE_DELAY_MS = 1_000L
 
+/** R9/R20: shown wherever the user creates an app link. */
+internal const val LINK_NOT_VERIFIED = "Associação feita por você, não verificada pelo site."
+
 /** "Preencher em: ..." plus the verified identity detail (R16: hosts are already ASCII/punycode). */
 @Composable
 internal fun AuthScaffold(
@@ -131,7 +134,7 @@ internal fun ColumnScope.AssociateContent(
         }
         else -> {
             Text(item.title, color = CofreColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
-            Text("Associação feita por você, não verificada pelo site.", color = CofreColors.Danger)
+            Text(LINK_NOT_VERIFIED, color = CofreColors.Danger)
             GuardedButton("Associar e preencher", item.id) { if (!busy) onAssociate(item) }
             TextButton(onClick = {
                 selected = null

@@ -191,6 +191,8 @@ class SaveConfirmActivity : FragmentActivity() {
                 TextButton(onClick = { choosing = false }) { Text("Voltar") }
             }
             else -> {
+                // B3: a new item here links the app, so say it is the user's own association.
+                if (pending?.identity is Identity.App) Text(LINK_NOT_VERIFIED, color = CofreColors.Danger)
                 GuardedButton("Salvar como novo item", "new") { saveNew(info.title) }
                 if (existing.isNotEmpty()) {
                     TextButton(onClick = { if (existing.size == 1) updating = existing.single() else choosing = true }) {
@@ -267,7 +269,7 @@ class SaveConfirmActivity : FragmentActivity() {
     override fun onDestroy() {
         pending?.wipe()
         pending = null
-        graph.pendingSaves.clear()
+        // B9: take() already consumed our token; clearing the slot here would drop another app's newer pending save.
         lockIfEphemeral()
         super.onDestroy()
     }

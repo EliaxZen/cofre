@@ -5,6 +5,7 @@ import io.github.eliaxzen.cofre.vault.Category
 import io.github.eliaxzen.cofre.vault.ItemLinks
 import io.github.eliaxzen.cofre.vault.VaultItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,31 @@ class SaveDecisionTest {
             )
         assertEquals(listOf("w"), SaveDecision.existing(items, web, "ana").map { it.id })
         assertTrue(SaveDecision.existing(items, app, "ana").isEmpty())
+    }
+
+    @Test
+    fun `M1 web origin is saved only for an allowlisted browser identity`() {
+        val webForm = ParsedForm(0, 1, emptyList(), "banco.com")
+        val nativeForm = ParsedForm(0, 1, emptyList(), null)
+        assertFalse(SaveDecision.allowed(app, webForm))
+        assertTrue(SaveDecision.allowed(web, webForm))
+        assertTrue(SaveDecision.allowed(app, nativeForm))
+        assertNull(SaveInfoPlanner.spec(app, webForm))
+    }
+
+    @Test
+    fun `B7 withApp replaces only the stale link of the package and keeps the twin and other packages`() {
+        val c = "c".repeat(64)
+        val d = "d".repeat(64)
+        val other = AppLink("com.outro", listOf(c))
+        val twin = AppLink("com.banco.app", listOf(d))
+        val stale = AppLink("com.banco.app", listOf(c))
+        val current = AppLink("com.banco.app", certs.sorted())
+        assertEquals(ItemLinks(apps = listOf(other, current)), SaveDecision.withApp(ItemLinks(apps = listOf(other, stale)), app))
+        assertEquals(ItemLinks(apps = listOf(current, twin)), SaveDecision.withApp(ItemLinks(apps = listOf(stale, twin)), app))
+        assertEquals(ItemLinks(apps = listOf(other, current)), SaveDecision.withApp(ItemLinks(apps = listOf(other)), app))
+        val already = ItemLinks(apps = listOf(twin, current))
+        assertEquals(already, SaveDecision.withApp(already, app))
     }
 
     @Test

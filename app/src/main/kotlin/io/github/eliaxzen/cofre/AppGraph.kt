@@ -1,6 +1,7 @@
 package io.github.eliaxzen.cofre
 
 import android.app.Application
+import io.github.eliaxzen.cofre.autofill.AuthSessionStore
 import io.github.eliaxzen.cofre.autofill.BrowserAllowlist
 import io.github.eliaxzen.cofre.autofill.PendingSave
 import io.github.eliaxzen.cofre.autofill.PendingSaveStore
@@ -72,6 +73,9 @@ class AppGraph(
         return token
     }
 
+    /** Identity attested by the service for the auth Activity, by random token (A1); cleared like the pending save. */
+    val authSessions = AuthSessionStore(clocks::elapsedMs)
+
     val saveRateLimiter = SaveRateLimiter(clocks::elapsedMs)
 
     /** Registered by CofreApp so a process started only by the autofill service also locks on stop (D9, R49). */
@@ -83,6 +87,7 @@ class AppGraph(
             },
             onBackground = {
                 pendingSaves.clear()
+                authSessions.clear()
                 autoLock.onAppBackground()
             },
         )
@@ -113,7 +118,14 @@ class AppGraph(
     init {
         scope.launch { refreshSecurity() }
         // Every lock path (timeout, manual, ephemeral, background) ends here: nothing may outlive an open vault (R35).
-        scope.launch { repo.state.collect { if (it !is VaultState.Unlocked) pendingSaves.clear() } }
+        scope.launch {
+            repo.state.collect {
+                if (it !is VaultState.Unlocked) {
+                    pendingSaves.clear()
+                    authSessions.clear()
+                }
+            }
+        }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             browsers
             itemMatcher
