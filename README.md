@@ -63,11 +63,21 @@ O Cofre é um serviço de preenchimento automático do Android. Tudo é local: s
 - Chrome: em Configurações → Senhas e preenchimento automático, ligue **Preencher usando outro serviço** e reinicie o Chrome.
 - Em cada item, toque em **Adicionar site** (ou no botão de sugestão a partir do Endereço) para vincular o site ao preenchimento. O campo Endereço sozinho não vincula nada em itens novos. Itens que já vinham da v1 continuam vinculados pelo Endereço.
 
+### Como funciona no dia a dia
+
+- **Preencher**: toque no campo de login. Se o cofre estiver bloqueado, o pop-up mostra "Desbloquear o Cofre"; depois de desbloquear, o pop-up volta com o item e você toca nele (é um segundo toque, limite da API do Android).
+- **Primeira vez em um app**: o Cofre mostra o pacote, o nome informado pelo app e a assinatura, e só preenche depois de você tocar em **Associar e preencher**. Se a assinatura do app mudar, avisa e pede confirmação.
+- **Sites**: em itens novos, vincule o site com **Adicionar site** no editor do item. O campo Endereço sozinho não vincula. Itens que vieram da v1 continuam vinculados pelo Endereço (só `https://` ou o nome do site).
+- **Salvar**: depois de um login ou cadastro em um app ou site reconhecido, o Android oferece "Salvar senha no Cofre". A tela do Cofre mostra o que será salvo e, se já existe um item igual, mostra a diferença antes de **Atualizar senha**.
+- Um campo numérico mascarado (como o CVV de um cartão) pode mostrar "Desbloquear o Cofre". Isso não entrega nenhum dado nem oferece salvar.
+
 ### Navegadores reconhecidos
 
 Só navegadores cujo certificado está na lista `app/src/main/assets/browsers.json`. Hoje é apenas o **Chrome**. Firefox, Brave, Edge, Samsung Internet, Mi Browser, o navegador AOSP e DuckDuckGo ficam fora da lista até o certificado ser coletado com `scripts/collect-browser-certs.sh`.
 
 ### Limites
+
+- Navegadores fora da lista acima não recebem preenchimento nem oferecem salvar.
 
 - Sem sugestão no teclado (inline): o aparelho testado não oferece isso ao Cofre. Aparece só o pop-up do sistema.
 - Com o cofre bloqueado, o pop-up mostra só "Desbloquear o Cofre", sem nenhum dado.
@@ -129,6 +139,7 @@ O app embarca a [Public Suffix List](https://publicsuffix.org/), sob a [Mozilla 
 - O corpo do cofre agora é `{"v":2,"items":[…]}`. O cabeçalho `COFRE1` não mudou.
 - A v1.0.0 não abre um cofre gravado pela v2: falha fechada, sem apagar nada.
 - Backups da v1 abrem na v2. Backups da v2 não abrem na v1.
+- **Não há volta**: o cofre é convertido para o formato v2 na primeira gravação depois da atualização (criar, editar ou apagar um item, trocar a senha ou importar). Não existe cópia automática do cofre antigo. **Exporte um backup em Ajustes antes de atualizar da v1 para a v2.**
 
 ## Errata da v1 e verificação do APK
 
