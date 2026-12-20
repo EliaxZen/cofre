@@ -61,6 +61,7 @@ O Cofre é um serviço de preenchimento automático do Android. Tudo é local: s
 
 - Nos Ajustes do Cofre, toque em **Preenchimento automático**. Isso abre a tela **Serviço preferido** do sistema; escolha **Cofre**. No Android 17 / HyperOS (testado) não aparece diálogo de confirmação.
 - Chrome: em Configurações → Senhas e preenchimento automático, ligue **Preencher usando outro serviço** e reinicie o Chrome.
+- Em cada item, toque em **Adicionar site** (ou no botão de sugestão a partir do Endereço) para vincular o site ao preenchimento. O campo Endereço sozinho não vincula nada em itens novos. Itens que já vinham da v1 continuam vinculados pelo Endereço.
 
 ### Navegadores reconhecidos
 
